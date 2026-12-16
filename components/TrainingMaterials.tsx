@@ -113,7 +113,8 @@ export default function TrainingMaterials({
     const [subjectFilter, setSubjectFilter] = useState("");
     const [subjectError, setSubjectError] = useState("");
     const canManage = !subjectOnly && ["admin", "officer", "instructor"].includes(role);
-    const visibleCategories = categories;
+    const isStaff = ["admin", "officer", "instructor"].includes(role);
+    const visibleCategories = categories.filter(c => isStaff || c.name !== "Методические материалы");
     const [userId, setUserId] = useState<string | null>(null);
     const [subjectId, setSubjectId] = useState("");
     useEffect(() => {
@@ -263,7 +264,7 @@ export default function TrainingMaterials({
                     ascending: false
                 });
             if (error) throw error;
-            setDocuments(data || []);
+            setDocuments((data || []).filter(doc => isStaff || (doc.category !== "Методические материалы" && doc.access_level === "all")));
         } catch {
             setError(
                 "Не удалось загрузить учебные материалы."
@@ -343,6 +344,7 @@ export default function TrainingMaterials({
     }, []);
     const filteredDocuments = documents.filter(
         (document) =>
+            (isStaff || (document.category !== "Методические материалы" && document.access_level === "all")) &&
             (subjectOnly ? document.subject_id === subjectOnly.id : document.category === activeFolder) &&
             (!subjectFilter || String(document.subject_id) === subjectFilter) &&
             (

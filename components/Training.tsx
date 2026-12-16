@@ -42,7 +42,10 @@ const modules = [
 ];
 
 export default function Training({ role }: { role: string }) {
-  const [active, setActive] = useState("");
+  const [selected, setActive] = useState("");
+  const isStaff = ["admin", "officer", "instructor"].includes(role);
+  const visibleModules = modules.filter(module => isStaff || ["Учебные материалы", "Аттестация", "Инструкторский состав"].includes(module.name));
+  const active = visibleModules.some(module => module.name === selected) ? selected : "";
 
   return (
     <div className="content portal-enter" key={active || "root"}>
@@ -66,7 +69,7 @@ export default function Training({ role }: { role: string }) {
           </h2>
 
           <div className="training-grid">
-            {modules.map((module) => (
+            {visibleModules.map((module) => (
               <button
                 className="training-card"
                 key={module.name}
@@ -100,7 +103,7 @@ export default function Training({ role }: { role: string }) {
           ) : active === "Учебные материалы" ? (
             <TrainingMaterials role={role} />
           ) : active === "Аттестация" ? (
-            <Attestation />
+            <Attestation role={role} />
           ) : active === "Журнал занятий" ? (
             <TrainingJournal role={role} />
           ) : active === "Инструкторский состав" ? (

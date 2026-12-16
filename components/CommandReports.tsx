@@ -119,19 +119,18 @@ export default function CommandReports({
                 error: authError
             } = await supabase.auth.getUser();
 
-            if (authError || !user) {
+            if (canReview && (authError || !user)) {
                 throw new Error("Необходима авторизация");
             }
 
-            setUserId(user.id);
+            setUserId(user?.id ?? "");
 
             const [reportsResult, categoriesResult] =
                 await Promise.all([
 
                     supabase
-                        .from("reports")
+                        .from(canReview ? "reports" : "public_reports_registry")
                         .select("*")
-                        .is("deleted_at", null)
                         .order("submitted_at", {
                             ascending: false
                         }),
@@ -155,7 +154,7 @@ export default function CommandReports({
                 );
             }
 
-            setReports(reportsResult.data || []);
+            setReports(canReview ? (reportsResult.data || []) : (reportsResult.data || []).map(r => ({ ...r, author_id: "", content: "", reviewer_id: null, resolution: null, updated_at: r.submitted_at, revision_number: 0 })));
             setCategories(categoriesResult.data || []);
 
         } catch (error) {
@@ -175,11 +174,9 @@ export default function CommandReports({
 
     useEffect(() => {
 
-        if (canReview) {
-            loadReports();
-        }
+        loadReports();
 
-    }, [canReview]);
+    }, [role]);
 
     useEffect(() => {
 
@@ -216,7 +213,7 @@ export default function CommandReports({
 
     const availableStatuses = archive
         ? archiveStatuses
-        : activeStatuses;
+        : [...activeStatuses, ...archiveStatuses];
 
     const visibleReports = reports.filter(
         report => availableStatuses.includes(report.status)
@@ -282,7 +279,7 @@ export default function CommandReports({
         });
 
     const isOwnReport =
-        selectedReport?.author_id === userId;
+        Boolean(userId && selectedReport?.author_id === userId);
 
     const canTake =
         canReview &&
@@ -453,19 +450,6 @@ export default function CommandReports({
             setSaving(false);
 
         }
-    }
-
-    if (!canReview) {
-
-        return (
-            <div className="panel">
-                <h2>Доступ ограничен</h2>
-                <p>
-                    Раздел доступен только
-                    администраторам и офицерам.
-                </p>
-            </div>
-        );
     }
 
     return (
@@ -725,13 +709,13 @@ export default function CommandReports({
                                             }
                                         </span>
 
-                                        <span>
+                                        {canReview && <span>
                                             Редакция № {
                                                 report.revision_number
                                             }
-                                        </span>
+                                        </span>}
 
-                                        {report.author_id === userId && (
+                                        {userId && report.author_id === userId && (
                                             <span>Ваш рапорт</span>
                                         )}
 
@@ -755,7 +739,7 @@ export default function CommandReports({
 
                                     )}
 
-                                    <div className="report-card-bottom">
+                                    {canReview && <div className="report-card-bottom">
 
                                         <span>
                                             Обновлён: {
@@ -773,7 +757,7 @@ export default function CommandReports({
                                             Открыть рапорт →
                                         </button>
 
-                                    </div>
+                                    </div>}
 
                                 </div>
 

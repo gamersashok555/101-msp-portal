@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
+import NewYearTheme, { SnowCap } from "@/components/NewYearTheme";
 import NotificationBell from "@/components/NotificationBell";
 import styles from "./profile.module.css";
 
@@ -17,7 +18,6 @@ const Training = dynamic(() => import("@/components/Training"), { loading: Secti
 const Documents = dynamic(() => import("@/components/Documents"), { loading: SectionLoading });
 const Management = dynamic(() => import("@/components/Management"), { loading: SectionLoading });
 const NotificationCenter = dynamic(() => import("@/components/NotificationCenter"), { loading: SectionLoading });
-const UserProfile = dynamic(() => import("@/components/UserProfile"), { loading: SectionLoading });
 
 const sections = [
   { icon: "⌂", name: "Главная" },
@@ -27,21 +27,12 @@ const sections = [
   { icon: "⚙", name: "Управление" },
 ];
 
-type ReportStatistics = {
-  scope: "regiment" | "personal";
-  total: number;
-  submitted: number;
-  reviewing: number;
-  approved: number;
-  revision: number;
-  processed: number;
-};
 
 export default function Home() {
   const [requestedSection, setSection] = useState("Главная");
   const [member, setMember] = useState(false);
   const [role, setRole] = useState("");
-  const allowed = (section: string) => ["Главная", "Личный кабинет", "Уведомления"].includes(section) || (member && (section !== "Управление" || ["admin", "officer"].includes(role)));
+  const allowed = (section: string) => ["Главная", "Личный состав", "Учебная часть", "Документооборот"].includes(section) || (member && (section === "Уведомления" || (section === "Управление" && ["admin", "officer"].includes(role))));
   const active = allowed(requestedSection) ? requestedSection : "Главная";
   const [revision, setRevision] = useState(0);
   const edited = useRef(false);
@@ -74,16 +65,7 @@ const router = useRouter();
 const [loading, setLoading] = useState(true);
 
 const [authError, setAuthError] = useState("");
-const [stats, setStats] = useState({
-  personnel: "—",
-  units: "—",
-  cadets: "—",
-  totalOrders: "—",
-  activeOrders: "—",
-  cancelledOrders: "—",
-  monthlyOrders: "—",
-  pendingReports: "—",
-});
+
 
 useEffect(() => {
   let disposed = false;
@@ -102,7 +84,7 @@ useEffect(() => {
     try {
       await supabase.auth.signOut({ scope: "local" });
     } finally {
-      if (!disposed) window.location.replace("/login");
+      if (!disposed) setSection("Главная");
     }
   }
 
@@ -115,7 +97,7 @@ useEffect(() => {
       if (disposed) return;
       if (sessionError) throw sessionError;
       if (!session) {
-        await endSession("Необходима авторизация.");
+        setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl(""); setAuthError(""); setLoading(false);
         return;
       }
 
@@ -133,7 +115,7 @@ useEffect(() => {
         return;
       }
       if (profileError) throw profileError;
-      if (!profile || !["admin", "officer", "instructor", "soldier"].includes(profile.role)) {
+      if (!profile || !["admin", "officer", "instructor"].includes(profile.role)) {
         await endSession("Недействительные полномочия аккаунта.");
         return;
       }
@@ -151,8 +133,8 @@ useEffect(() => {
       setUsername(profile.username || "");
       setDisplayName((!personnelError && personnel?.full_name?.trim()) || profile.full_name?.trim() || "Новый пользователь");
       setMember(permitted);
-      if (!permitted) setSection(previous => ["Главная", "Личный кабинет", "Уведомления"].includes(previous) ? previous : "Главная");
-      setRole(profile.role);
+      if (!permitted) setSection(previous => ["Главная", "Уведомления"].includes(previous) ? previous : "Главная");
+      setRole(permitted ? profile.role : "");
       setAuthError("");
       setLoading(false);
     } catch {
@@ -178,14 +160,15 @@ useEffect(() => {
 
   const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
-      ending = true;
+      ending = false;
       setMember(false);
     setRole("");
       setUsername("");
     setDisplayName("");
-      setAuthError("Сессия завершена.");
+      setAuthError("");
+      setAvatarUrl("");
       setLoading(false);
-      window.location.replace("/login");
+      setSection("Главная");
     }
   });
 
@@ -198,172 +181,7 @@ useEffect(() => {
   };
 }, [router]);
 
-useEffect(() => {
-  if (loading || authError || !role || !member || active !== "Главная") {
-    return;
-  }
 
-  let cancelled = false;
-  let inFlight = false;
-
-  async function loadStats() {
-    if (cancelled || inFlight) return;
-    inFlight = true;
-
-    try {
-      const canViewDocuments = ["admin", "officer", "instructor"].includes(role);
-      const expectedReportScope = ["admin", "officer"].includes(role)
-        ? "regiment"
-        : "personal";
-
-      const [
-        personnelResult,
-        unitsResult,
-        cadetsResult,
-        totalOrdersResult,
-        activeOrdersResult,
-        cancelledOrdersResult,
-        monthlyOrdersResult,
-        reportsResult,
-      ] = await Promise.all([
-        supabase
-          .from("personnel")
-          .select("id", { count: "exact", head: true })
-          .neq("status", "Уволен"),
-
-        supabase
-          .from("units")
-          .select("id", { count: "exact", head: true }),
-
-        supabase
-          .from("training_enrollments")
-          .select("id", { count: "exact", head: true })
-          .in("status", [
-            "На обучении",
-            "Повторная подготовка",
-            "Ожидает аттестации",
-            "Ожидает приказа",
-          ]),
-
-        canViewDocuments
-          ? supabase
-              .from("orders")
-              .select("id", { count: "exact", head: true })
-          : Promise.resolve({ count: null, error: null }),
-
-        canViewDocuments
-          ? supabase
-              .from("orders")
-              .select("id", { count: "exact", head: true })
-              .eq("status", "Действует")
-          : Promise.resolve({ count: null, error: null }),
-
-        canViewDocuments
-          ? supabase
-              .from("orders")
-              .select("id", { count: "exact", head: true })
-              .eq("status", "Аннулирован")
-          : Promise.resolve({ count: null, error: null }),
-
-        canViewDocuments
-          ? (() => {
-              const now = new Date();
-              const monthStart = new Date(
-                now.getFullYear(),
-                now.getMonth(),
-                1
-              ).toISOString();
-              const nextMonthStart = new Date(
-                now.getFullYear(),
-                now.getMonth() + 1,
-                1
-              ).toISOString();
-
-              return supabase
-                .from("orders")
-                .select("id", { count: "exact", head: true })
-                .gte("created_at", monthStart)
-                .lt("created_at", nextMonthStart);
-            })()
-          : Promise.resolve({ count: null, error: null }),
-
-        canViewDocuments
-          ? supabase.rpc("get_report_statistics")
-          : Promise.resolve({ data: null, error: null }),
-      ]);
-
-      if (cancelled) return;
-
-      const reportStats = reportsResult.data as ReportStatistics | null;
-      const validReportStats =
-        canViewDocuments &&
-        !reportsResult.error &&
-        reportStats?.scope === expectedReportScope;
-
-      setStats({
-        personnel: personnelResult.error
-          ? "—"
-          : String(personnelResult.count ?? 0),
-
-        units: unitsResult.error
-          ? "—"
-          : String(unitsResult.count ?? 0),
-
-        cadets: cadetsResult.error
-          ? "—"
-          : String(cadetsResult.count ?? 0),
-
-        totalOrders:
-          canViewDocuments && !totalOrdersResult.error
-            ? String(totalOrdersResult.count ?? 0)
-            : "—",
-
-        activeOrders:
-          canViewDocuments && !activeOrdersResult.error
-            ? String(activeOrdersResult.count ?? 0)
-            : "—",
-
-        cancelledOrders:
-          canViewDocuments && !cancelledOrdersResult.error
-            ? String(cancelledOrdersResult.count ?? 0)
-            : "—",
-
-        monthlyOrders:
-          canViewDocuments && !monthlyOrdersResult.error
-            ? String(monthlyOrdersResult.count ?? 0)
-            : "—",
-
-        pendingReports: validReportStats
-          ? String(reportStats.reviewing ?? 0)
-          : "—",
-      });
-    } catch {
-      // Keep the last successfully loaded values if a refresh fails.
-    } finally {
-      inFlight = false;
-    }
-  }
-
-  void loadStats();
-
-  const timer = window.setInterval(() => {
-    if (document.visibilityState === "visible") {
-      void loadStats();
-    }
-  }, 30000);
-
-  const onFocus = () => {
-    void loadStats();
-  };
-
-  window.addEventListener("focus", onFocus);
-
-  return () => {
-    cancelled = true;
-    window.clearInterval(timer);
-    window.removeEventListener("focus", onFocus);
-  };
-}, [active, loading, authError, role, member]);
 
 
 async function logout() {
@@ -374,7 +192,7 @@ async function logout() {
     return;
   }
 
-  router.replace("/login");
+  setSection("Главная");
 }
 
 const roleNames: Record<string, string> = {
@@ -395,20 +213,11 @@ if (loading) {
   );
 }
 
-if (authError) {
-  return (
-    <div className="loading-screen">
-      <p>{authError}</p>
-      <button type="button" className="primary-button" onClick={() => window.location.replace("/login")}>
-        Вернуться к авторизации
-      </button>
-    </div>
-  );
-}
 
 
   return (
     <div className="portal">
+      <NewYearTheme />
       <aside className="sidebar">
         <div className="brand">
           <div className="emblem">
@@ -427,6 +236,7 @@ if (authError) {
               className={active === section.name ? "nav active" : "nav"}
               onClick={() => setActive(section.name)}
             >
+              <SnowCap />
               <span>{section.icon}</span>
               {section.name}
             </button>
@@ -445,7 +255,8 @@ if (authError) {
           <span>101-й МСП / {active}</span>
           
 <div style={{display:"flex",alignItems:"center",gap:12}}>
-<NotificationBell onNavigate={setActive} />
+{member && <NotificationBell onNavigate={setActive} />}
+{member ? (
 <div className={styles.menuWrap}>
   <button type="button" className={styles.menuButton} aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)} onKeyDown={e => { if(e.key === "Escape") setProfileOpen(false); }}>
     <span className="user-avatar">{avatarUrl ? <img className={styles.avatarImage} src={avatarUrl} alt=""/> : displayName.charAt(0).toUpperCase()}</span>
@@ -453,34 +264,19 @@ if (authError) {
     <span aria-hidden="true">⌄</span>
   </button>
   {profileOpen && <div className={styles.menu}>
-    <button onClick={() => {setActive("Личный кабинет"); setProfileOpen(false);}}>Личный кабинет</button>
     <button onClick={() => {setProfileOpen(false); void logout();}}>Выйти из системы</button>
   </div>}
 </div>
-
+) : <button className="primary-button" onClick={() => router.push("/login")}>Войти</button>}
 </div>
         </header>
 
+        {authError && <p role="status">{authError}</p>}
         <div className="portal-section portal-enter" key={`${active}:${revision}`} onChangeCapture={e => {
           const el = e.target;
           if (el instanceof HTMLInputElement && !["search", "button", "submit", "reset"].includes(el.type) || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) edited.current = true;
         }}>
-        {active === "Главная" && !member ? (
-          <div className="content">
-            <section className="hero membership-wait" aria-labelledby="membership-title">
-              <div className="membership-symbol" aria-hidden="true">◷</div>
-              <div className="eyebrow">ИНФОРМАЦИОННАЯ СИСТЕМА ПОЛКА</div>
-              <h1 id="membership-title">Ожидание привязки аккаунта</h1>
-              <p>{displayName}, ваша учётная запись зарегистрирована. Для получения доступа к внутренним разделам обратитесь к администрации полка. Если ваша служба прекращена, доступ также ограничен.</p>
-              <dl className="membership-details">
-                <div><dt>Статус доступа</dt><dd>Ограничен</dd></div>
-                <div><dt>Системная роль</dt><dd>{roleNames[role] || role}</dd></div>
-              </dl>
-              <button type="button" className="primary-button" onClick={() => window.location.reload()}>Обновить статус доступа</button>
-              <p className="membership-note">Статус автоматически проверяется каждые 30 секунд.</p>
-            </section>
-          </div>
-        ) : active === "Главная" ? (
+        {active === "Главная" ? (
           <div className="content">
             <section className="hero">
               <div className="eyebrow">
@@ -502,28 +298,10 @@ if (authError) {
               </button>
             </section>
 
-            <div className="stats">
-              {[
-                ["Личный состав", stats.personnel],
-                ["Подразделения", stats.units],
-                ["Курсанты", stats.cadets],
-                ["Всего приказов", stats.totalOrders],
-                ["Действующие приказы", stats.activeOrders],
-                ["Аннулированные приказы", stats.cancelledOrders],
-                ["Приказы за месяц", stats.monthlyOrders],
-                ["Рапорты на рассмотрении", stats.pendingReports],
-              ].map(([label, value]) => (
-                <div className="panel" key={label}>
-                  <span>{label}</span>
-                  <h2>{value}</h2>
-                </div>
-              ))}
-            </div>
-
             <h2 className="section-title">Быстрый доступ</h2>
 
             <div className="modules">
-              {sections.slice(1).filter(section => section.name !== "Управление" || ["admin", "officer"].includes(role)).map((section) => (
+              {sections.slice(1).filter(section => allowed(section.name)).map((section) => (
                 <button
                   className="panel module"
                   key={section.name}
@@ -540,8 +318,6 @@ if (authError) {
           </div>
         ) : active === "Уведомления" ? (
   <NotificationCenter onNavigate={setActive} />
-) : active === "Личный кабинет" ? (
-  <UserProfile member={member} role={role} username={displayName} roleName={roleNames[role] || role} avatarUrl={avatarUrl} onAvatarChange={setAvatarUrl} />
 ) : active === "Личный состав" ? (
   <Personnel key={role} role={role} />
 ) : active === "Учебная часть" ? (

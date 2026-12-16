@@ -63,7 +63,7 @@ export default function Personnel({ role }: { role: string }) {
 
     try {
       const results = await Promise.all([
-        supabase.from("personnel").select("*").order("full_name"),
+        supabase.from(role ? "personnel" : "public_personnel_registry").select("*").order("full_name"),
         supabase.from("ranks").select("*").order("hierarchy"),
         supabase.from("units").select("*").order("id"),
         supabase.from("positions").select("*").order("id"),

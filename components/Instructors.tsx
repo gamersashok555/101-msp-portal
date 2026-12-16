@@ -82,6 +82,7 @@ export default function Instructors({ role, onOpenInstructor }: Props) {
               <h3>{item.full_name}</h3>
               <p className="journal-card-subject">{item.position || "Должность не указана"}</p>
               <p className="journal-instructor">{item.unit || "Подразделение не указано"}</p>
+              <span className="cadets-status">{item.status || "Статус не указан"}</span>
               <div className="journal-card-footer">
                 <div className="journal-card-meta">
                   <span>Закреплено курсантов: <strong>{item.active_cadets}</strong></span>

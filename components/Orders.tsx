@@ -80,7 +80,8 @@ const [sortBy, setSortBy] = useState("order_date_desc");
 
 const canRegister = ["admin", "officer"].includes(role);
 
-    const canView = ["admin", "officer", "instructor", "soldier"].includes(role);
+    const canView = true;
+    const isGuest = !role;
 
     async function loadOrders() {
         setLoading(true);
@@ -88,6 +89,16 @@ const canRegister = ["admin", "officer"].includes(role);
 
         try {
             const all: Order[] = [];
+            if (isGuest) {
+                for (let offset = 0; ; offset += 100) {
+                    const { data, error } = await supabase.from("public_orders_registry").select("*").order("order_date", { ascending: false }).order("id").range(offset, offset + 99);
+                    if (error) throw error;
+                    all.push(...(data || []).map(o => ({ ...o, created_at: o.published_at || o.order_date, discord_url: null, registered_by: "", summary: null, notes: null, cancelled_at: null, cancelled_by: null, cancellation_reason: null })));
+                    if (!data || data.length < 100) break;
+                }
+                setOrders(all);
+                return;
+            }
             for (let page = 1; ; page++) {
                 const { data, error } = await supabase.rpc("get_orders_registry", {p_page: page, p_page_size: 100, p_search: search.trim() || null});
                 if (error) throw error;

@@ -12,10 +12,6 @@ type Person = {
   status: string;
 };
 
-type Position = {
-  id: number;
-  name: string;
-};
 
 type Enrollment = {
   id: string;
@@ -41,7 +37,6 @@ const statuses = [
 
 export default function Cadets({ role }: { role: string }) {
   const [people, setPeople] = useState<Person[]>([]);
-  const [positions, setPositions] = useState<Position[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [selectedCadet, setSelectedCadet] = useState<Enrollment | null>(null);
   const [progress, setProgress] = useState<Progress[]>([]);
@@ -54,8 +49,7 @@ export default function Cadets({ role }: { role: string }) {
   const [filter, setFilter] = useState("Все статусы");
 
   const [showForm, setShowForm] = useState(false);
-  const [personnelId, setPersonnelId] = useState("");
-  const [instructorId, setInstructorId] = useState("");
+  const [fullName, setFullName] = useState("");
 
   const isManager = ["admin", "officer"].includes(role);
   const canEnroll = isManager || role === "instructor";
@@ -70,10 +64,6 @@ export default function Cadets({ role }: { role: string }) {
           .from("personnel")
           .select("id, full_name, position_id, status")
           .order("full_name"),
-
-        supabase
-          .from("positions")
-          .select("id, name"),
 
         supabase
           .from("training_enrollments")
@@ -97,11 +87,10 @@ export default function Cadets({ role }: { role: string }) {
       }
 
       setPeople(results[0].data || []);
-      setPositions(results[1].data || []);
-      setEnrollments(results[2].data || []);
-      setProgress(results[3].data || []);
+      setEnrollments(results[1].data || []);
+      setProgress(results[2].data || []);
       setSubjects(
-        (results[4].data || []).map((item) => item.id)
+        (results[3].data || []).map((item) => item.id)
       );
     } catch (err) {
       setError(
@@ -141,91 +130,27 @@ export default function Cadets({ role }: { role: string }) {
     return Math.round(completed / subjects.length * 100);
   }
 
-  const instructorPositions = positions
-    .filter((position) =>
-      position.name.toLowerCase().includes("инструктор")
-    )
-    .map((position) => position.id);
-
-  const instructors = people.filter(
-    (person) =>
-      person.position_id !== null &&
-      instructorPositions.includes(person.position_id) &&
-      person.status === "На службе"
-  );
-
-  const activeIds = enrollments
-    .filter(
-      (item) =>
-        item.status !== "Выпущен" &&
-        item.status !== "Отчислен"
-    )
-    .map((item) => item.personnel_id);
-
-  const candidates = people.filter(
-    (person) =>
-      person.status === "На службе" &&
-      !activeIds.includes(person.id)
-  );
-
   async function enrollCadet() {
-    if (!personnelId || saving || !canEnroll) return;
+    if (!fullName.trim() || saving || !canEnroll) return;
 
     setSaving(true);
     setError("");
 
     try {
-      const { error } = await supabase
-        .from("training_enrollments")
-        .insert({
-          personnel_id: personnelId,
-          instructor_id: isManager
-            ? instructorId || null
-            : null,
-          status: "На обучении",
-        });
+      const { error } = await supabase.rpc("enroll_cadet_auto", {
+        p_full_name: fullName.trim(),
+      });
 
       if (error) throw error;
 
       setShowForm(false);
-      setPersonnelId("");
-      setInstructorId("");
+      setFullName("");
 
       await loadData();
     } catch (err) {
       setError(
         (err as { message?: string }).message ||
         "Не удалось зачислить курсанта."
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function assignInstructor(
-    enrollmentId: string,
-    selectedId: string
-  ) {
-    if (!isManager || saving) return;
-
-    setSaving(true);
-    setError("");
-
-    try {
-      const { error } = await supabase
-        .from("training_enrollments")
-        .update({
-          instructor_id: selectedId || null,
-        })
-        .eq("id", enrollmentId);
-
-      if (error) throw error;
-
-      await loadData();
-    } catch (err) {
-      setError(
-        (err as { message?: string }).message ||
-        "Не удалось назначить инструктора."
       );
     } finally {
       setSaving(false);
@@ -298,53 +223,23 @@ if (selectedCadet) {
         >
           <h3>Зачисление на обучение</h3>
 
-          <label>Военнослужащий</label>
-
-          <select
-            value={personnelId}
-            onChange={(event) =>
-              setPersonnelId(event.target.value)
-            }
+          <label htmlFor="cadet-full-name">ФИО военнослужащего</label>
+          <input
+            id="cadet-full-name"
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            placeholder="Фамилия Имя Отчество"
+            minLength={3}
+            maxLength={200}
+            disabled={saving}
             required
-          >
-            <option value="">
-              Выберите военнослужащего
-            </option>
-
-            {candidates.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.full_name}
-              </option>
-            ))}
-          </select>
-
-          {isManager && (
-            <>
-              <label>Ответственный инструктор</label>
-
-              <select
-                value={instructorId}
-                onChange={(event) =>
-                  setInstructorId(event.target.value)
-                }
-              >
-                <option value="">Не назначен</option>
-
-                {instructors.map((person) => (
-                  <option
-                    key={person.id}
-                    value={person.id}
-                  >
-                    {person.full_name}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
+          />
+          <label>Ответственный инструктор</label>
+          <p>Назначается автоматически из инструкторов на службе.</p>
 
           <button
             className="primary-button"
-            disabled={saving || !personnelId}
+            disabled={saving || !fullName.trim()}
             type="submit"
           >
             {saving ? "Сохранение..." : "Зачислить"}
@@ -412,35 +307,7 @@ if (selectedCadet) {
 </td>
 
                   <td>
-                    {isManager &&
-                    item.status !== "Выпущен" &&
-                    item.status !== "Отчислен" ? (
-                      <select
-                        value={item.instructor_id || ""}
-                        disabled={saving}
-                        onChange={(event) =>
-                          assignInstructor(
-                            item.id,
-                            event.target.value
-                          )
-                        }
-                      >
-                        <option value="">
-                          Не назначен
-                        </option>
-
-                        {instructors.map((person) => (
-                          <option
-                            key={person.id}
-                            value={person.id}
-                          >
-                            {person.full_name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      getName(item.instructor_id)
-                    )}
+                    {getName(item.instructor_id)}
                   </td>
 
                   <td>
