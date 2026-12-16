@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
+import NewYearTheme, { SnowCap } from "@/components/NewYearTheme";
 import NotificationBell from "@/components/NotificationBell";
 import styles from "./profile.module.css";
 
@@ -216,6 +217,7 @@ if (loading) {
 
   return (
     <div className="portal">
+      <NewYearTheme />
       <aside className="sidebar">
         <div className="brand">
           <div className="emblem">
@@ -234,6 +236,7 @@ if (loading) {
               className={active === section.name ? "nav active" : "nav"}
               onClick={() => setActive(section.name)}
             >
+              <SnowCap />
               <span>{section.icon}</span>
               {section.name}
             </button>
