@@ -1,0 +1,4 @@
+.region { position: fixed; bottom: 20px; right: 20px; z-index: 10000; width: min(390px, calc(100vw - 40px)); pointer-events: none; }
+.notice { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border: 1px solid; border-radius: 10px; box-shadow: 0 6px 24px #0005; font-size: 14px; line-height: 1.5; }
+.offline { background: #30271a; border-color: #b58b3d; color: #f5dfb3; }
+.online { background: #172c20; border-color: #508760; color: #d3efda; }

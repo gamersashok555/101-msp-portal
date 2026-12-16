@@ -1,0 +1,98 @@
+.settings-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-card {
+  width: 100%;
+  max-width: 720px;
+  padding: 22px;
+  border: 1px solid rgba(197, 166, 107, 0.22);
+  border-radius: 14px;
+  background: rgba(20, 32, 25, 0.72);
+  color: inherit;
+}
+
+.settings-card-heading h3 {
+  margin: 0;
+  font-size: 19px;
+  color: #c5a66b;
+}
+
+.settings-card-heading p {
+  margin: 7px 0 0;
+  opacity: 0.72;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.settings-form label {
+  font-weight: 600;
+}
+
+.settings-score-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-score-control input {
+  width: 150px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid rgba(197, 166, 107, 0.35);
+  border-radius: 8px;
+  background: rgba(8, 16, 11, 0.65);
+  color: inherit;
+  font: inherit;
+}
+
+.settings-score-control input:focus {
+  outline: 2px solid rgba(197, 166, 107, 0.55);
+  outline-offset: 2px;
+}
+
+.settings-score-control span,
+.settings-help {
+  opacity: 0.72;
+}
+
+.settings-help {
+  margin: 2px 0 8px;
+  font-size: 13px;
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+
+.settings-actions button {
+  min-height: 42px;
+  padding: 9px 18px;
+  border: 1px solid #c5a66b;
+  border-radius: 8px;
+  background: #c5a66b;
+  color: #172019;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.settings-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .settings-card {
+    padding: 16px;
+  }
+}
