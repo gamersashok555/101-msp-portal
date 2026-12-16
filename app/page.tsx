@@ -65,6 +65,12 @@ const router = useRouter();
 const [loading, setLoading] = useState(true);
 
 const [authError, setAuthError] = useState("");
+const [accessDenied, setAccessDenied] = useState(false);
+const [oauthFailure, setOauthFailure] = useState(false);
+const denialButton = useRef<HTMLButtonElement>(null);
+useEffect(() => {
+  if (accessDenied) denialButton.current?.focus();
+}, [accessDenied]);
 
 
 useEffect(() => {
@@ -72,19 +78,22 @@ useEffect(() => {
   let checking = false;
   let ending = false;
 
-  async function endSession(message: string) {
+  async function endSession() {
     if (disposed || ending) return;
     ending = true;
     setMember(false);
     setRole("");
     setUsername("");
     setDisplayName("");
-    setAuthError(message);
+    setAuthError("");
+    setOauthFailure(false);
+    setAccessDenied(true);
     setLoading(false);
     try {
-      await supabase.auth.signOut({ scope: "local" });
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error && !disposed) setAuthError("Не удалось завершить сессию. Обновите страницу.");
     } finally {
-      if (!disposed) setSection("Главная");
+      if (!disposed) { ending = false; setSection("Главная"); }
     }
   }
 
@@ -97,7 +106,7 @@ useEffect(() => {
       if (disposed) return;
       if (sessionError) throw sessionError;
       if (!session) {
-        setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl(""); setAuthError(""); setLoading(false);
+        setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl(""); setLoading(false);
         return;
       }
 
@@ -111,12 +120,12 @@ useEffect(() => {
       // PostgREST rejects blocked accounts before the query runs.
       if (profileError?.code === "42501" ||
           (!profileError && (!profile || profile.is_blocked))) {
-        await endSession("Доступ к порталу ограничен.");
+        await endSession();
         return;
       }
       if (profileError) throw profileError;
       if (!profile || !["admin", "officer", "instructor"].includes(profile.role)) {
-        await endSession("Недействительные полномочия аккаунта.");
+        await endSession();
         return;
       }
 
@@ -124,6 +133,10 @@ useEffect(() => {
       if (disposed || ending) return;
       if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
       const permitted = membership.data === true;
+      if (!permitted) {
+        await endSession();
+        return;
+      }
       const { data: personnel, error: personnelError } = permitted ? await supabase
         .from("personnel")
         .select("full_name")
@@ -135,6 +148,8 @@ useEffect(() => {
       setMember(permitted);
       if (!permitted) setSection(previous => ["Главная", "Уведомления"].includes(previous) ? previous : "Главная");
       setRole(permitted ? profile.role : "");
+      setAccessDenied(false);
+      setOauthFailure(false);
       setAuthError("");
       setLoading(false);
     } catch {
@@ -149,6 +164,16 @@ useEffect(() => {
     }
   }
 
+  const query = new URLSearchParams(window.location.search);
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const oauthError = query.get("portal_oauth_failed") || query.get("error") || fragment.get("error") || query.get("error_code") || fragment.get("error_code");
+  if (oauthError) {
+    setOauthFailure(true);
+    setAccessDenied(true);
+    setLoading(false);
+    for (const key of ["portal_oauth_failed", "error", "error_code", "error_description"]) query.delete(key);
+    window.history.replaceState(window.history.state, "", window.location.pathname + (query.toString() ? `?${query}` : ""));
+  }
   void checkUser();
   const interval = window.setInterval(() => void checkUser(), 30000);
   const onVisible = () => {
@@ -169,6 +194,8 @@ useEffect(() => {
       setAvatarUrl("");
       setLoading(false);
       setSection("Главная");
+    } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+      window.setTimeout(() => void checkUser(), 0);
     }
   });
 
@@ -271,7 +298,25 @@ if (loading) {
 </div>
         </header>
 
-        {authError && <p role="status">{authError}</p>}
+        {authError && <p className="portal-auth-notice" role="status">{authError}</p>}
+        {accessDenied && (
+          <div className="access-denied-overlay" onKeyDown={e => {
+            if (e.key === "Escape") setAccessDenied(false);
+            if (e.key === "Tab") { e.preventDefault(); denialButton.current?.focus(); }
+          }}>
+            <section className="access-denied-modal" role="alertdialog" aria-modal="true" aria-labelledby="access-denied-title" aria-describedby="access-denied-description">
+              <div className="access-denied-icon" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 8v5m0 4h.01"/></svg>
+              </div>
+              <div className="access-denied-eyebrow">СИСТЕМА КОНТРОЛЯ ДОСТУПА</div>
+              <h2 id="access-denied-title">{oauthFailure ? "Авторизация не выполнена" : "Доступ ограничен"}</h2>
+              <p id="access-denied-description">{oauthFailure ? "Не удалось завершить вход через Google. Возможно, вашей учётной записи не предоставлен доступ либо произошла ошибка авторизации." : "Ваша учётная запись не имеет необходимых полномочий для доступа к закрытой части информационного портала."}</p>
+              <p className="access-denied-help">Авторизация доступна исключительно уполномоченным лицам. Для получения доступа обратитесь к командованию или администрации портала.</p>
+              <button ref={denialButton} type="button" className="primary-button" onClick={() => { setAccessDenied(false); setSection("Главная"); }}>Вернуться на главную</button>
+              <small>101-й гвардейский мотострелковый полк</small>
+            </section>
+          </div>
+        )}
         <div className="portal-section portal-enter" key={`${active}:${revision}`} onChangeCapture={e => {
           const el = e.target;
           if (el instanceof HTMLInputElement && !["search", "button", "submit", "reset"].includes(el.type) || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) edited.current = true;

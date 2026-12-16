@@ -1,0 +1,236 @@
+.invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(7px);
+  animation: invite-fade-in 0.2s ease;
+}
+
+.invite-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 28px;
+  box-sizing: border-box;
+  background: #142019;
+  border: 1px solid rgba(197, 166, 107, 0.35);
+  border-radius: 16px;
+  color: #e8e8df;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  animation: invite-slide-in 0.25s ease;
+}
+
+.invite-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(197, 166, 107, 0.2);
+}
+
+.invite-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #c5a66b;
+}
+
+.invite-header h2 {
+  margin: 10px 0 8px;
+  font-size: 23px;
+  color: #e8e8df;
+}
+
+.invite-header p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #a7afa5;
+}
+
+.invite-close {
+  border: 0;
+  background: transparent;
+  color: #a7afa5;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.invite-close:hover {
+  color: #fff;
+}
+
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.invite-form label {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #d7d9d0;
+}
+
+.invite-form input,
+.invite-form select {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border: 1px solid rgba(197, 166, 107, 0.25);
+  border-radius: 8px;
+  background: #0e1711;
+  color: #e8e8df;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.2s;
+}
+
+.invite-form input:focus,
+.invite-form select:focus {
+  outline: 2px solid rgba(197, 166, 107, 0.3);
+  border-color: #c5a66b;
+}
+
+.invite-form select option {
+  background: #142019;
+  color: #e8e8df;
+}
+
+.invite-help {
+  margin: 0;
+  color: #9ba59a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.invite-info,
+.invite-warning,
+.invite-error,
+.invite-success {
+  padding: 12px 14px;
+  border: 1px solid rgba(197, 166, 107, 0.2);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.invite-info {
+  margin-top: 8px;
+  background: rgba(197, 166, 107, 0.06);
+  color: #c1c5ba;
+}
+
+.invite-warning {
+  background: rgba(197, 166, 107, 0.1);
+  color: #e4c384;
+}
+
+.invite-error {
+  background: rgba(185, 60, 60, 0.12);
+  border-color: rgba(185, 60, 60, 0.4);
+  color: #f0a3a3;
+}
+
+.invite-success {
+  background: rgba(66, 160, 95, 0.12);
+  border-color: rgba(66, 160, 95, 0.4);
+  color: #a2d9ae;
+}
+
+.invite-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(197, 166, 107, 0.2);
+}
+
+.invite-primary,
+.invite-secondary {
+  min-height: 42px;
+  padding: 10px 17px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.2s, opacity 0.2s;
+}
+
+.invite-primary {
+  background: #c5a66b;
+  color: #172019;
+  border: 1px solid #c5a66b;
+}
+
+.invite-primary:hover:not(:disabled) {
+  background: #d9b979;
+}
+
+.invite-secondary {
+  background: transparent;
+  border: 1px solid rgba(197, 166, 107, 0.3);
+  color: #d7d9d0;
+}
+
+.invite-secondary:hover:not(:disabled) {
+  background: rgba(197, 166, 107, 0.08);
+}
+
+.invite-modal button:disabled,
+.invite-form input:disabled,
+.invite-form select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes invite-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes invite-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .invite-overlay {
+    padding: 12px;
+  }
+
+  .invite-modal {
+    padding: 20px;
+  }
+
+  .invite-actions button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-overlay,
+  .invite-modal {
+    animation: none;
+  }
+}

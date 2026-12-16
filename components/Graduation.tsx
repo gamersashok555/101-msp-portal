@@ -128,7 +128,7 @@ export default function Graduation() {
           (enrollmentResult.data || []).some(
             (item) =>
               item.id === id &&
-              item.status === "Ожидает приказа"
+              item.status === "Аттестован"
           )
         )
       );
@@ -191,7 +191,7 @@ export default function Graduation() {
   }
 
   const awaiting = enrollments.filter(
-    (item) => item.status === "Ожидает приказа"
+    (item) => item.status === "Аттестован"
   );
 
   const filtered = awaiting.filter((item) =>
@@ -339,7 +339,7 @@ export default function Graduation() {
       )}
 
       <h2 className="section-title">
-        Курсанты, ожидающие приказа
+        Аттестованные курсанты
       </h2>
 
       <div className="graduation-toolbar">
@@ -379,7 +379,7 @@ export default function Graduation() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="panel graduation-empty">
-          Курсанты, ожидающие приказа, отсутствуют.
+          Аттестованные курсанты отсутствуют.
         </div>
       ) : (
         <div className="graduation-list">
@@ -426,7 +426,7 @@ export default function Graduation() {
                 </div>
 
                 <span className="graduation-status">
-                  Ожидает приказа
+                  Аттестован
                 </span>
               </div>
             );

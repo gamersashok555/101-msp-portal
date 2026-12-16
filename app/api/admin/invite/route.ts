@@ -1,0 +1,233 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest) {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+
+    if (!url || !anonKey || !serviceKey || !siteUrl) {
+      return NextResponse.json(
+        { error: "Сервер не настроен" },
+        { status: 500 }
+      );
+    }
+
+    const authorization = request.headers.get("authorization");
+
+    if (!authorization?.startsWith("Bearer ")) {
+      return NextResponse.json(
+        { error: "Необходима авторизация" },
+        { status: 401 }
+      );
+    }
+
+    const token = authorization.slice(7);
+
+    const authClient = createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
+
+    const adminClient = createClient(url, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
+
+    const {
+      data: { user },
+      error: authError,
+    } = await authClient.auth.getUser(token);
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Недействительная сессия" },
+        { status: 401 }
+      );
+    }
+
+    const { data: profile } = await adminClient
+      .from("profiles")
+      .select("id, role, is_blocked")
+      .eq("id", user.id)
+      .single();
+
+    if (
+      !profile ||
+      profile.role !== "admin" ||
+      profile.is_blocked
+    ) {
+      return NextResponse.json(
+        { error: "Недостаточно полномочий" },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+
+    const email =
+      typeof body.email === "string"
+        ? body.email.trim().toLowerCase()
+        : "";
+
+    const role = body.role;
+    const personnelId = body.personnel_id;
+
+    const allowedRoles = [
+      "admin",
+      "officer",
+      "instructor",
+      "soldier",
+    ];
+
+    if (
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return NextResponse.json(
+        { error: "Некорректная электронная почта" },
+        { status: 400 }
+      );
+    }
+
+    if (!allowedRoles.includes(role)) {
+      return NextResponse.json(
+        { error: "Недопустимая роль" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      typeof personnelId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        personnelId
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Выберите военнослужащего" },
+        { status: 400 }
+      );
+    }
+
+    const { data: personnel, error: personnelError } =
+      await adminClient
+        .from("personnel")
+        .select("id, full_name, profile_id, status")
+        .eq("id", personnelId)
+        .single();
+
+    if (personnelError || !personnel) {
+      return NextResponse.json(
+        { error: "Военнослужащий не найден" },
+        { status: 404 }
+      );
+    }
+
+    if (personnel.profile_id) {
+      return NextResponse.json(
+        { error: "Военнослужащий уже привязан к аккаунту" },
+        { status: 409 }
+      );
+    }
+
+    if (personnel.status !== "На службе") {
+      return NextResponse.json(
+        { error: "Военнослужащий не находится на службе" },
+        { status: 400 }
+      );
+    }
+
+    const { error: expirationError } = await adminClient
+      .from("user_invitations")
+      .update({ status: "expired" })
+      .eq("status", "pending")
+      .lt("expires_at", new Date().toISOString());
+
+    if (expirationError) {
+      return NextResponse.json(
+        { error: "Не удалось обработать приглашения" },
+        { status: 500 }
+      );
+    }
+
+    const { data: invitation, error: invitationError } =
+      await adminClient
+        .from("user_invitations")
+        .insert({
+          email,
+          role,
+          personnel_id: personnelId,
+          invited_by: user.id,
+        })
+        .select("id, invitation_token")
+        .single();
+
+    if (invitationError || !invitation) {
+      if (invitationError?.code === "23505") {
+        return NextResponse.json(
+          {
+            error:
+              "Для этой почты или военнослужащего уже существует активное приглашение",
+          },
+          { status: 409 }
+        );
+      }
+
+      return NextResponse.json(
+        { error: "Не удалось создать приглашение" },
+        { status: 500 }
+      );
+    }
+
+    const { error: inviteError } =
+      await adminClient.auth.admin.inviteUserByEmail(
+        email,
+        {
+          redirectTo: new URL("/", siteUrl).toString(),
+          data: {
+            invitation_token: invitation.invitation_token,
+            full_name: personnel.full_name,
+          },
+        }
+      );
+
+    if (inviteError) {
+      await adminClient
+        .from("user_invitations")
+        .update({ status: "cancelled" })
+        .eq("id", invitation.id)
+        .eq("status", "pending");
+
+      console.error("Invitation error:", inviteError.message);
+
+      return NextResponse.json(
+        {
+          error:
+            "Не удалось отправить приглашение. Возможно, аккаунт уже существует.",
+        },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Приглашение успешно отправлено",
+      personnel_name: personnel.full_name,
+    });
+  } catch (error) {
+    console.error("Invitation API error:", error);
+
+    return NextResponse.json(
+      { error: "Внутренняя ошибка сервера" },
+      { status: 500 }
+    );
+  }
+}

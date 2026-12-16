@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import "./accounts.css";
 import AccountCard from "./AccountCard";
+import InviteUser from "./InviteUser";
 
 export type Account = {
   blocked_at: string | null; blocked_by_name: string | null; block_reason: string | null; personnel_id: string | null; personnel_status: string | null; updated_at: string;
@@ -46,7 +47,7 @@ export default function Accounts({role}: {role: string}) {
   const filtered = accounts.filter(a => (!q || [a.username,a.email,a.full_name].some(v=>v?.toLowerCase().includes(q))) && (!roleFilter || a.role===roleFilter) && (!status || a.is_blocked===(status==="blocked")) && (!linked || a.is_linked===(linked==="yes")));
   const account = accounts.find(a=>a.id===selected);
   return <section className="accounts-root">
-    <header className="accounts-header"><div><h2>Управление аккаунтами</h2><p>Реестр учётных записей портала</p></div><button onClick={()=>setReload(n=>n+1)} disabled={loading}>Обновить</button></header>
+    <header className="accounts-header"><div><h2>Управление аккаунтами</h2><p>Реестр учётных записей портала</p></div><div style={{display:"flex",gap:10,flexWrap:"wrap"}}><InviteUser onInvited={()=>setReload(n=>n+1)} /><button onClick={()=>setReload(n=>n+1)} disabled={loading}>Обновить</button></div></header>
     {loading ? <div className="accounts-empty">Загрузка...</div> : error ? <div className="accounts-error" role="alert">{error}<button onClick={()=>setReload(n=>n+1)}>Повторить</button></div> : <>
       <div className="accounts-stats">{[["Всего аккаунтов",accounts.length],["Привязано",accounts.filter(a=>a.is_linked).length],["Не привязано",accounts.filter(a=>!a.is_linked).length],["Заблокировано",accounts.filter(a=>a.is_blocked).length]].map(([label,count])=><div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>
       <div className="accounts-filters">

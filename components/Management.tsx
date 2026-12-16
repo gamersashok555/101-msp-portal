@@ -8,8 +8,6 @@ import Structure from "./Structure";
 import Audit from "./Audit";
 import Settings from "./Settings";
 import SignatureSettings from "./SignatureSettings";
-import DeletedReports from "./DeletedReports";
-import DeletedOrders from "./DeletedOrders";
 import CategoryDeletion from "./CategoryDeletion";
 import CategoryRestore from "./CategoryRestore";
 import "./structure.css";
@@ -18,14 +16,14 @@ const modules = [
   {
     id: "signature",
     title: "Электронная подпись",
-    description: "Загрузка и замена личной подписи для заверения приказов.",
+    description: "Загрузка и замена личной электронной подписи.",
     icon: "✎",
     admin: false,
   },
   {
     id: "accounts",
     title: "Управление аккаунтами",
-    description: "Учётные записи, привязка личного состава и блокировки.",
+    description: "Приглашения, учётные записи, привязка личного состава и блокировки.",
     icon: "♙",
     admin: true,
   },
@@ -48,20 +46,6 @@ const modules = [
     title: "Технический аудит",
     description: "Журнал операций портала.",
     icon: "▤",
-    admin: true,
-  },
-  {
-    id: "deleted-orders",
-    title: "Корзина приказов",
-    description: "Просмотр и восстановление удалённых приказов.",
-    icon: "▧",
-    admin: true,
-  },
-  {
-    id: "deleted-reports",
-    title: "Корзина рапортов",
-    description: "Просмотр и восстановление удалённых рапортов.",
-    icon: "▧",
     admin: true,
   },
   {
@@ -171,10 +155,6 @@ export default function Management({
           <Structure role={role} />
         ) : current.id === "audit" ? (
           <Audit role={role} />
-        ) : current.id === "deleted-orders" ? (
-          <DeletedOrders role={role} />
-        ) : current.id === "deleted-reports" ? (
-          <DeletedReports role={role} />
         ) : current.id === "category-deletion" ? (
           <CategoryDeletion role={role} />
         ) : current.id === "category-restore" ? (

@@ -1,24 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Orders from "./Orders";
-import Reports from "./Reports";
 import NormativeDocuments from "./NormativeDocuments";
 import ServiceDocuments from "./ServiceDocuments";
 
 const modules = [
-    {
-        icon: "▤",
-        name: "Приказы",
-        description:
-            "Регистрация и учёт приказов командования полка."
-    },
-    {
-        icon: "✎",
-        name: "Рапорты",
-        description:
-            "Регистрация и рассмотрение рапортов личного состава."
-    },
     {
         icon: "§",
         name: "Нормативные документы",
@@ -93,26 +79,11 @@ export default function Documents({ role }: { role: string }) {
                         ← Вернуться в документооборот
                     </button>
 
-                    {active === "Приказы" ? (
-                        <Orders role={role} />
-
-                    ) : active === "Рапорты" ? (
-                        <Reports role={role} />
-
-                    ) : active === "Нормативные документы" ? (
+                    {active === "Нормативные документы" ? (
                         <NormativeDocuments role={role} />
-
                     ) : active === "Служебная документация" ? (
                         <ServiceDocuments role={role} />
-                    ) : (
-                        <div className="panel">
-                            <h2>{active}</h2>
-
-                            <p>
-                                Раздел находится в разработке.
-                            </p>
-                        </div>
-                    )}
+                    ) : null}
                 </>
             )}
 
