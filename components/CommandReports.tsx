@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import ReportLifecycleDialog from "./ReportLifecycleDialog";
 import ReportDetails from "./ReportDetails";
 
 type Props = {
@@ -77,6 +78,9 @@ export default function CommandReports({
     archive = false
 }: Props) {
 
+    const [marked, setMarked] = useState<string[]>([]);
+    const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
+    const [deleteNotice, setDeleteNotice] = useState("");
     const [reports, setReports] = useState<Report[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
 
@@ -104,6 +108,7 @@ export default function CommandReports({
 
     async function loadReports() {
 
+        setMarked([]);
         setLoading(true);
         setError("");
 
@@ -126,6 +131,7 @@ export default function CommandReports({
                     supabase
                         .from("reports")
                         .select("*")
+                        .is("deleted_at", null)
                         .order("submitted_at", {
                             ascending: false
                         }),
@@ -196,6 +202,8 @@ export default function CommandReports({
         };
 
     }, [selectedId, saving]);
+
+    useEffect(() => { setMarked([]); }, [search, categoryFilter, statusFilter, unitFilter, sortBy, archive, role]);
 
     const selectedReport = reports.find(
         report => report.id === selectedId
@@ -640,6 +648,11 @@ export default function CommandReports({
                         Найдено рапортов: {filteredReports.length}
                     </div>
 
+                    {role === "admin" && <div className="orders-actions ol-toolbar">
+                        <button type="button" className="report-secondary-button" disabled={!filteredReports.length} onClick={() => setMarked(marked.length ? [] : filteredReports.slice(0,500).map(r => r.id))}>{marked.length ? "Снять выбор" : "Выбрать до 500"}</button>
+                        <button type="button" className="ol-danger" disabled={!marked.length} onClick={() => setDeleteIds([...marked])}>Удалить ({marked.length})</button>
+                    </div>}
+                    {deleteNotice && <p role="status" className="report-success">{deleteNotice}</p>}
                     {filteredReports.length === 0 ? (
 
                         <div className="report-empty">
@@ -668,6 +681,7 @@ export default function CommandReports({
                                     key={report.id}
                                 >
 
+                                    {role === "admin" && <label className="ol-check"><input type="checkbox" checked={marked.includes(report.id)} disabled={marked.length >= 500 && !marked.includes(report.id)} onChange={e => setMarked(s => e.target.checked ? [...s, report.id] : s.filter(id => id !== report.id))}/> Выбрать рапорт</label>}
                                     <div className="report-card-top">
 
                                         <span className="report-number">
@@ -773,6 +787,7 @@ export default function CommandReports({
 
             )}
 
+            {role === "admin" && deleteIds && <ReportLifecycleDialog ids={deleteIds} onClose={() => setDeleteIds(null)} onDone={count => { setDeleteIds(null); setSelectedId(null); setDeleteNotice(`Удалено рапортов: ${count}`); void loadReports(); }} />}
             {selectedReport && (
 
                 <div

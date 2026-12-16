@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import OrderDetails from "./OrderDetails";
 import OrderEditor from "./OrderEditor";
+import OrderLifecycleDialog from "./OrderLifecycleDialog";
 
 const orderTypes = [
     "По личному составу",
@@ -54,6 +55,8 @@ type Order = {
 };
 
 export default function Orders({ role }: { role: string }) {
+    const [marked, setMarked] = useState<string[]>([]);
+    const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
     const [tab, setTab] = useState("registry");
     const [mode, setMode] = useState("portal");
     const [sourceFilter, setSourceFilter] = useState("all");
@@ -107,6 +110,8 @@ const canRegister = ["admin", "officer"].includes(role);
             setLoading(false);
         }
     }, [canView, search]);
+
+    useEffect(() => { setMarked([]); }, [search, sourceFilter, categoryFilter, statusFilter, dateFrom, dateTo, tab]);
 
     function updateForm(
     field: keyof typeof initialForm,
@@ -365,6 +370,7 @@ function resetFilters() {
     </h2>
 
     <div className="orders-actions">
+        {role === "admin" && <><button className="orders-refresh" disabled={loading || !!error || !filteredOrders.length} onClick={() => setMarked(marked.length ? [] : filteredOrders.slice(0,500).map(o=>o.id))}>{marked.length ? "Снять выбор" : "Выбрать до 500"}</button><button className="ol-danger" disabled={loading || !!error || !marked.length} onClick={() => setDeleteIds([...marked])}>Удалить ({marked.length})</button></>}
         <button
             className="orders-refresh"
             onClick={loadOrders}
@@ -795,6 +801,7 @@ function resetFilters() {
                             key={order.id}
                         >
                             <div className="order-card-header">
+                                {role === "admin" && <label className="ol-check"><input type="checkbox" aria-label={`Выбрать приказ ${order.order_number}`} checked={marked.includes(order.id)} disabled={!marked.includes(order.id) && marked.length >= 500} onChange={e=>setMarked(prev=>e.target.checked ? [...prev,order.id] : prev.filter(id=>id!==order.id))}/></label>}
 
                                 <span className="order-number">
                                     Приказ № {order.order_number}
@@ -862,6 +869,7 @@ function resetFilters() {
         )}
 
         </>}
+        {role === "admin" && deleteIds && <OrderLifecycleDialog ids={deleteIds} onClose={()=>setDeleteIds(null)} onDone={count=>{setDeleteIds(null);setMarked([]);setSuccess(`Перемещено в корзину: ${count}`);void loadOrders();}}/>}
         {selectedOrderId && (
     <OrderDetails
         orderId={selectedOrderId}
