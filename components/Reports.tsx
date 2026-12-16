@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import ReportForm from "./ReportForm";
-import MyReports from "./MyReports";
+
+
 import CommandReports from "./CommandReports";
 
 type ReportsProps = {
@@ -30,12 +30,6 @@ const commandModules = [
         name: "Реестр рапортов",
         description:
             "Регистрация и рассмотрение рапортов личного состава."
-    },
-    {
-        icon: "▣",
-        name: "Архив рапортов",
-        description:
-            "Хранение завершённых и отозванных рапортов."
     }
 ];
 
@@ -43,36 +37,7 @@ export default function Reports({ role }: ReportsProps) {
 
     const [active, setActive] = useState("");
 
-    const canReview =
-        role === "admin" ||
-        role === "officer";
-
-    const canSubmit = [
-        "admin",
-        "officer",
-        "instructor",
-        "soldier"
-    ].includes(role);
-
-    const modules = canReview
-        ? [...personalModules, ...commandModules]
-        : personalModules;
-
-    if (!canSubmit) {
-
-        return (
-            <div className="panel">
-
-                <h2>Доступ ограничен</h2>
-
-                <p>
-                    У вас отсутствуют полномочия
-                    для работы с рапортами.
-                </p>
-
-            </div>
-        );
-    }
+    const modules = role === "admin" ? [...personalModules, ...commandModules] : commandModules;
 
     return (
 
@@ -149,31 +114,10 @@ export default function Reports({ role }: ReportsProps) {
                         ← Вернуться к рапортам
                     </button>
 
-                    {active === "Подать рапорт" ? (
-
-                        <ReportForm />
-
-                    ) : active === "Мои рапорты" ? (
-
-                        <MyReports />
-
-                    ) : active === "Реестр рапортов" &&
-                        canReview ? (
-
-                        <CommandReports
-                            key="registry"
-                            role={role}
-                        />
-
-                    ) : active === "Архив рапортов" &&
-                        canReview ? (
-
-                        <CommandReports
-                            key="archive"
-                            role={role}
-                            archive={true}
-                        />
-
+                    {role === "admin" && personalModules.some(module => module.name === active) ? (
+                        <div className="panel"><h2>{active}</h2><p>Раздел временно заморожен.</p></div>
+                    ) : active === "Реестр рапортов" ? (
+                        <CommandReports key={role} role={role} />
                     ) : (
 
                         <div className="panel">

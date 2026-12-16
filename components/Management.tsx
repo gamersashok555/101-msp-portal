@@ -7,6 +7,7 @@ import Permissions from "./Permissions";
 import Structure from "./Structure";
 import Audit from "./Audit";
 import Settings from "./Settings";
+import SignatureSettings from "./SignatureSettings";
 import DeletedReports from "./DeletedReports";
 import DeletedOrders from "./DeletedOrders";
 import CategoryDeletion from "./CategoryDeletion";
@@ -14,6 +15,13 @@ import CategoryRestore from "./CategoryRestore";
 import "./structure.css";
 
 const modules = [
+  {
+    id: "signature",
+    title: "Электронная подпись",
+    description: "Загрузка и замена личной подписи для заверения приказов.",
+    icon: "✎",
+    admin: false,
+  },
   {
     id: "accounts",
     title: "Управление аккаунтами",
@@ -171,6 +179,8 @@ export default function Management({
           <CategoryDeletion role={role} />
         ) : current.id === "category-restore" ? (
           <CategoryRestore role={role} />
+        ) : current.id === "signature" ? (
+          <SignatureSettings />
         ) : current.id === "settings" ? (
           <Settings role={role} />
         ) : null}

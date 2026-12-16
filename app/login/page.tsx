@@ -1,80 +1,153 @@
+
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import styles from "./login.module.css";
 
-import Turnstile from "./Turnstile";
-
 export default function LoginPage() {
-  const router = useRouter();
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaAttempt, setCaptchaAttempt] = useState(0);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
-  const [redirecting, setRedirecting] = useState(false);
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleLogin(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (loading || redirecting) return;
-    setError("");
-    if (!captchaToken) { setError("Пройдите проверку безопасности."); return; }
+  async function handleGoogleLogin() {
+    if (loading) return;
+
     setLoading(true);
+    setError("");
+
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin + "/",
+          queryParams: {
+            prompt: "select_account",
+          },
+        },
+      });
+
       if (error) {
-        setError(error.status === 429 ? "Слишком много попыток. Повторите вход позже." : "Не удалось войти. Проверьте данные или обратитесь к администратору.");
-        return;
+        setError(
+          "Не удалось выполнить авторизацию. Обратитесь к администратору."
+        );
+        setLoading(false);
       }
-      setRedirecting(true); router.replace("/");
-      router.refresh();
     } catch {
-      setError("Не удалось подключиться к серверу. Повторите попытку.");
-    } finally {
-      setCaptchaToken("");
-      setCaptchaAttempt(n => n + 1);
+      setError("Ошибка подключения к серверу.");
       setLoading(false);
     }
   }
 
   return (
     <main className={styles.screen}>
-    {(loading || redirecting) && <div className="portal-auth-overlay" role="status" aria-live="polite">
-      <img src="/images/emblem.png" alt="" />
-      <h2>101-й гвардейский МСП</h2>
-      <p>{redirecting ? "Открытие портала…" : "Проверка учётных данных…"}</p>
-      <div className="portal-progress" aria-hidden="true" />
-    </div>}
       <header className={styles.brand}>
-        <img src="/images/emblem.png" alt="Государственный герб СССР" width={94} height={94} />
-        <p className={styles.eyebrow}>МИНИСТЕРСТВО ОБОРОНЫ СССР</p>
-        <h1>101-й гвардейский<br />мотострелковый полк</h1>
-        <p className={styles.subtitle}>Единая информационная система</p>
+        <img
+          src="/images/emblem.png"
+          alt="Государственный герб СССР"
+          width={94}
+          height={94}
+        />
+
+        <p className={styles.eyebrow}>
+          МИНИСТЕРСТВО ОБОРОНЫ СССР
+        </p>
+
+        <h1>
+          101-й гвардейский
+          <br />
+          мотострелковый полк
+        </h1>
+
+        <p className={styles.subtitle}>
+          Единая информационная система
+        </p>
       </header>
-      <section className={styles.panel} aria-labelledby="login-title">
-        <h2 id="login-title">Авторизация</h2>
-        <p className={styles.hint}>Войдите в свою учётную запись</p>
-        <form onSubmit={handleLogin} className={styles.form}>
-          <label htmlFor="email">Электронная почта</label>
-          <input id="email" name="email" type="email" autoComplete="username" placeholder="Введите электронную почту" value={email} onChange={e => setEmail(e.target.value)} required disabled={loading || redirecting} />
-          <label htmlFor="password">Пароль</label>
-          <div className={styles.password}>
-            <input id="password" name="password" type={visible ? "text" : "password"} autoComplete="current-password" placeholder="Введите пароль" value={password} onChange={e => setPassword(e.target.value)} required disabled={loading || redirecting} />
-            <button type="button" className={styles.toggle} onClick={() => setVisible(v => !v)} aria-label={visible ? "Скрыть пароль" : "Показать пароль"} aria-pressed={visible}>{visible ? "Скрыть" : "Показать"}</button>
-          </div>
-          <Turnstile onToken={setCaptchaToken} attempt={captchaAttempt} />
-          {error && <p className={styles.error} role="alert">{error}</p>}
-          <button type="submit" className={styles.submit} disabled={loading || redirecting || !captchaToken}>{loading ? "Выполняется вход…" : "Войти в систему"}</button>
-        </form>
-        <p className={styles.notice}>Нет учётной записи? <Link className={styles.link} href="/register">Зарегистрироваться</Link></p>
-        <p className={styles.help}>Проблемы со входом? Обратитесь к администратору.</p>
+
+      <section
+        className={styles.panel}
+        aria-labelledby="login-title"
+      >
+        <h2 id="login-title">
+          Авторизация
+        </h2>
+
+        <p className={styles.hint}>
+          Вход для должностных лиц подразделения
+        </p>
+
+        <div className={styles.form}>
+          {error && (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading}
+            className={styles.submit}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "12px",
+              background: "#ffffff",
+              color: "#202124",
+              minHeight: "48px",
+            }}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 48 48"
+              aria-hidden="true"
+            >
+              <path
+                fill="#EA4335"
+                d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+              />
+              <path
+                fill="#4285F4"
+                d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6C44.4 38.04 46.98 31.9 46.98 24.55z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M10.53 28.59a14.41 14.41 0 010-9.18l-7.98-6.19a24 24 0 000 21.56l7.98-6.19z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6C30.02 37.65 27.25 38.5 24 38.5c-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+              />
+            </svg>
+
+            {loading
+              ? "Переход к Google..."
+              : "Войти через Google"}
+          </button>
+        </div>
+
+        <p className={styles.notice}>
+          Авторизация осуществляется исключительно
+          должностными лицами подразделения.
+        </p>
+
+        <p className={styles.help}>
+          Доступ предоставляется администратором
+          информационного портала.
+        </p>
+
+        <p className={styles.help}>
+          <Link className={styles.link} href="/">
+            Вернуться на главную
+          </Link>
+        </p>
       </section>
-      <footer className={styles.footer}>101-й МСП · MST · Афганистан RP</footer>
+
+      <footer className={styles.footer}>
+        101-й МСП · MST · Афганистан RP
+      </footer>
     </main>
   );
 }

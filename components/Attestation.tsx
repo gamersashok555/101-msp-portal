@@ -26,7 +26,7 @@ type Exam = {
   created_at: string;
 };
 
-export default function Attestation() {
+function StaffAttestation() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [personnel, setPersonnel] = useState<Person[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -126,12 +126,9 @@ export default function Attestation() {
   }
 
   function canExamine(enrollment: Enrollment) {
-    if (role === "admin" || role === "officer") {
-      return true;
-    }
-
     return (
       role === "instructor" &&
+      enrollment.status === "Ожидает аттестации" &&
       personnelId !== "" &&
       enrollment.instructor_id === personnelId
     );
@@ -351,7 +348,7 @@ export default function Attestation() {
                   </>
                 ) : (
                   <div className="attestation-empty">
-                    У вас нет полномочий для аттестации
+                    Только назначенный инструктор имеет право проводить аттестацию
                     данного курсанта.
                   </div>
                 )}
@@ -416,4 +413,47 @@ export default function Attestation() {
       </div>
     </div>
   );
+}
+
+
+type PublicAttestationRow = {
+  id: string;
+  cadet_name: string;
+  instructor_name: string | null;
+  status: string;
+  passed_subjects: number;
+  total_subjects: number;
+};
+
+function PublicAttestation() {
+  const [rows, setRows] = useState<PublicAttestationRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  async function load() {
+    setLoading(true);
+    setError("");
+    const { data, error } = await supabase.from("public_attestation_registry").select("*");
+    if (error) setError(error.message);
+    else setRows(data || []);
+    setLoading(false);
+  }
+  useEffect(() => { void load(); }, []);
+  return <div className="attestation">
+    <div className="attestation-heading"><h1>Аттестация</h1><p>Публичный мониторинг подготовки и аттестации курсантов. Только просмотр.</p></div>
+    <input className="attestation-input" placeholder="Поиск по ФИО..." value={search} onChange={e => setSearch(e.target.value)} />
+    {error ? <div className="attestation-error">{error} <button onClick={() => void load()}>Повторить</button></div> : loading ? <p>Загрузка...</p> : <div className="attestation-list">
+      {rows.filter(r => r.cadet_name.toLowerCase().includes(search.toLowerCase())).map(r => <div className="panel exam-card" key={r.id}>
+        <div className="exam-card-header"><h3>{r.cadet_name}</h3><span>{r.status}</span></div>
+        <div className="exam-instructor"><span>Назначенный инструктор</span><strong>{r.instructor_name || "Не назначен"}</strong></div>
+        <p>Прогресс подготовки: {r.passed_subjects} / {r.total_subjects}</p>
+        <progress value={r.passed_subjects} max={r.total_subjects || 1} style={{width:"100%"}} />
+      </div>)}
+      {!rows.filter(r => r.cadet_name.toLowerCase().includes(search.toLowerCase())).length && <div className="panel attestation-empty">Нет записей аттестации.</div>}
+    </div>}
+  </div>;
+}
+
+export default function Attestation({ role }: { role?: string }) {
+  return role && ["admin", "officer", "instructor"].includes(role) ? <StaffAttestation /> : <PublicAttestation />;
 }
