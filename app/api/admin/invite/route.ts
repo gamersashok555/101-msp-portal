@@ -52,22 +52,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: profile } = await adminClient
-      .from("profiles")
-      .select("id, role, is_blocked")
-      .eq("id", user.id)
-      .single();
+    const { data: profile, error: profileError } = await adminClient
+  .from("profiles")
+  .select("id, role, is_blocked")
+  .eq("id", user.id)
+  .single();
 
-    if (
-      !profile ||
-      profile.role !== "admin" ||
-      profile.is_blocked
-    ) {
-      return NextResponse.json(
-        { error: "Недостаточно полномочий" },
-        { status: 403 }
-      );
-    }
+if (profileError || !profile) {
+  console.error("Profile lookup error:", profileError);
+
+  return NextResponse.json(
+    { error: "Не удалось получить профиль пользователя" },
+    { status: 500 }
+  );
+}
+
+if (profile.is_blocked) {
+  return NextResponse.json(
+    { error: "Ваш аккаунт заблокирован" },
+    { status: 403 }
+  );
+}
+
+if (profile.role !== "admin") {
+  return NextResponse.json(
+    { error: "Требуется роль администратора" },
+    { status: 403 }
+  );
+}
 
     const body = await request.json();
 
