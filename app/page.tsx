@@ -55,15 +55,14 @@ export default function Home() {
       const result = await supabase.storage.from("profile-avatars").createSignedUrl(`${data.user.id}/avatar`, 300);
       if (alive) setAvatarUrl(result.data?.signedUrl || "");
     }
-    if (username) void refresh().catch(() => console.warn("[portal-auth] avatar lookup failed"));
-    const timer = setInterval(() => { if (username) void refresh().catch(() => console.warn("[portal-auth] avatar lookup failed")); }, 240000);
+    if (username) void refresh();
+    const timer = setInterval(() => { if (username) void refresh(); }, 240000);
     return () => { alive = false; clearInterval(timer); };
   }, [username]);
 
 const router = useRouter();
 
 const [loading, setLoading] = useState(true);
-const retryAuth = useRef<() => void>(() => {});
 
 const [authError, setAuthError] = useState("");
 const [accessDenied, setAccessDenied] = useState(false);
@@ -78,18 +77,10 @@ useEffect(() => {
   let disposed = false;
   let checking = false;
   let ending = false;
-  let generation = 0;
-  let controller: AbortController | undefined;
-  let currentUser = "";
-  let nameRequest: AbortController | undefined;
-  function invalidate() {
-    generation++; controller?.abort(); nameRequest?.abort(); checking = false; currentUser = "";
-  }
 
   async function endSession() {
     if (disposed || ending) return;
     ending = true;
-    invalidate();
     setMember(false);
     setRole("");
     setUsername("");
@@ -109,41 +100,22 @@ useEffect(() => {
   async function checkUser() {
     if (disposed || checking || ending) return;
     checking = true;
-    const run = ++generation;
-    const abort = new AbortController();
-    controller = abort;
-    const deadline = performance.now() + 15000;
-    let stage = "session";
-    const valid = () => !disposed && !ending && run === generation;
-    async function bounded<T>(label: string, task: PromiseLike<T>): Promise<T> {
-      stage = label;
-      const started = performance.now();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await Promise.race([Promise.resolve(task), new Promise<never>((_, reject) => {
-          timer = setTimeout(() => { reject(new Error("Timeout: " + label)); abort.abort(); }, Math.max(0, deadline - performance.now()));
-        })]);
-      } finally {
-        clearTimeout(timer);
-        console.debug("[portal-auth]", label, Math.round(performance.now() - started), "ms");
-      }
-    }
     try {
       const { data: { session }, error: sessionError } =
-        await bounded("session", supabase.auth.getSession());
-      if (!valid()) return;
+        await supabase.auth.getSession();
+      if (disposed) return;
       if (sessionError) throw sessionError;
       if (!session) {
         setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl(""); setLoading(false);
         return;
       }
 
-      const { data: profile, error: profileError } = await bounded("profile", supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("username, full_name, role, is_blocked")
         .eq("id", session.user.id)
-        .abortSignal(abort.signal).maybeSingle());
-      if (!valid()) return;
+        .maybeSingle();
+      if (disposed || ending) return;
 
       // PostgREST rejects blocked accounts before the query runs.
       if (profileError?.code === "42501" ||
@@ -157,17 +129,22 @@ useEffect(() => {
         return;
       }
 
-      const membership = await bounded("membership", supabase.rpc("is_regiment_member").abortSignal(abort.signal));
-      if (!valid()) return;
+      const membership = await supabase.rpc("is_regiment_member");
+      if (disposed || ending) return;
       if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
       const permitted = membership.data === true;
       if (!permitted) {
         await endSession();
         return;
       }
-      currentUser = session.user.id;
+      const { data: personnel, error: personnelError } = permitted ? await supabase
+        .from("personnel")
+        .select("full_name")
+        .eq("profile_id", session.user.id)
+        .maybeSingle() : { data: null, error: null };
+      if (disposed || ending) return;
       setUsername(profile.username || "");
-      setDisplayName(profile.full_name?.trim() || "Новый пользователь");
+      setDisplayName((!personnelError && personnel?.full_name?.trim()) || profile.full_name?.trim() || "Новый пользователь");
       setMember(permitted);
       if (!permitted) setSection(previous => ["Главная", "Уведомления"].includes(previous) ? previous : "Главная");
       setRole(permitted ? profile.role : "");
@@ -175,31 +152,15 @@ useEffect(() => {
       setOauthFailure(false);
       setAuthError("");
       setLoading(false);
-      nameRequest?.abort();
-      const nameAbort = new AbortController();
-      nameRequest = nameAbort;
-      const nameTimer = setTimeout(() => nameAbort.abort(), 10000);
-      void (async () => {
-        try {
-          const { data, error } = await supabase.from("personnel").select("full_name")
-            .eq("profile_id", session.user.id).abortSignal(nameAbort.signal).maybeSingle();
-          if (valid() && currentUser === session.user.id && !nameAbort.signal.aborted && !error && data?.full_name?.trim()) setDisplayName(data.full_name.trim());
-        } catch { console.warn("[portal-auth] optional personnel lookup failed"); }
-        finally { clearTimeout(nameTimer); }
-      })();
-    } catch (error) {
-      if (valid()) {
-        console.warn("[portal-auth] failed stage:", stage, error instanceof Error ? error.name : "request error");
-        currentUser = "";
-        nameRequest?.abort();
-        setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl("");
+    } catch {
+      if (!disposed && !ending) {
         setMember(false);
         setSection("Главная");
         setAuthError("Не удалось проверить полномочия. Повторная проверка выполняется автоматически.");
         setLoading(false);
       }
     } finally {
-      if (run === generation) checking = false;
+      checking = false;
     }
   }
 
@@ -213,7 +174,6 @@ useEffect(() => {
     for (const key of ["portal_oauth_failed", "error", "error_code", "error_description"]) query.delete(key);
     window.history.replaceState(window.history.state, "", window.location.pathname + (query.toString() ? `?${query}` : ""));
   }
-  retryAuth.current = () => void checkUser();
   void checkUser();
   const interval = window.setInterval(() => void checkUser(), 30000);
   const onVisible = () => {
@@ -223,9 +183,8 @@ useEffect(() => {
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onFocus);
 
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
-      invalidate();
       ending = false;
       setMember(false);
     setRole("");
@@ -236,17 +195,12 @@ useEffect(() => {
       setLoading(false);
       setSection("Главная");
     } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
-      if (currentUser && session?.user.id !== currentUser) {
-        invalidate(); setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl("");
-      }
       window.setTimeout(() => void checkUser(), 0);
     }
   });
 
   return () => {
     disposed = true;
-    invalidate();
-    retryAuth.current = () => {};
     window.clearInterval(interval);
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onFocus);
@@ -344,7 +298,7 @@ if (loading) {
 </div>
         </header>
 
-        {authError && <div className="portal-auth-notice" role="status">{authError} <button type="button" className="primary-button" onClick={() => retryAuth.current()}>Повторить проверку</button></div>}
+        {authError && <p className="portal-auth-notice" role="status">{authError}</p>}
         {accessDenied && (
           <div className="access-denied-overlay" onKeyDown={e => {
             if (e.key === "Escape") setAccessDenied(false);
