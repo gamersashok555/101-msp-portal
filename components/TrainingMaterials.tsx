@@ -101,6 +101,7 @@ export default function TrainingMaterials({
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [previewContent, setPreviewContent] = useState<{id: string; content: string | null} | null>(null);
     const [previewUrl, setPreviewUrl] =
         useState<string | null>(null);
     const [previewLoading, setPreviewLoading] =
@@ -149,8 +150,21 @@ export default function TrainingMaterials({
     function message(e: unknown) {
         return e && typeof e === "object" && "message" in e ? String(e.message) : "Неизвестная ошибка";
     }
-    function openForm(doc: TrainingMaterial | null = null) {
+    async function openForm(doc: TrainingMaterial | null = null) {
         if (!canManage || busy || (doc && !canEdit(doc))) return;
+        if (doc?.document_type === "text") {
+            setBusy(true); setWarning("");
+            try {
+                const { data, error } = await supabase.from("training_materials")
+                    .select("content").eq("id", doc.id).eq("updated_at", doc.updated_at)
+                    .abortSignal(AbortSignal.timeout(15000)).single();
+                if (error || !data) throw error || new Error("Материал недоступен");
+                doc = { ...doc, content: data.content };
+            } catch (e) {
+                setWarning("Не удалось загрузить содержание для редактирования. " + message(e));
+                return;
+            } finally { setBusy(false); }
+        }
         setEditing(doc); setTitle(doc?.title || "");
         const folder = doc?.category || activeFolder || categories[0].name;
         setCategory(folder); setKind(doc?.document_type || "google");
@@ -259,12 +273,13 @@ export default function TrainingMaterials({
         try {
             const { data, error } = await supabase
                 .from("training_materials")
-                .select("*")
+                .select("id,title,category,subject_id,created_by,document_type,access_level,description,document_url,file_path,file_name,file_size,mime_type,created_at,updated_at")
+                .abortSignal(AbortSignal.timeout(15000))
                 .order("created_at", {
                     ascending: false
                 });
             if (error) throw error;
-            setDocuments((data || []).filter(doc => isStaff || (doc.category !== "Методические материалы" && doc.access_level === "all")));
+            setDocuments((data || []).filter(doc => isStaff || (doc.category !== "Методические материалы" && doc.access_level === "all")).map(doc => ({ ...doc, content: null })));
         } catch {
             setError(
                 "Не удалось загрузить учебные материалы."
@@ -278,12 +293,26 @@ export default function TrainingMaterials({
     }, [role]);
     useEffect(() => {
         let cancelled = false;
+        setPreviewContent(null);
         setPreviewUrl(null);
         setPreviewError("");
         setPreviewLoading(false);
         if (!selectedDocument) return;
         const document = selectedDocument;
         async function preparePreview() {
+            if (document.document_type === "text") {
+                setPreviewLoading(true);
+                try {
+                    const { data, error } = await supabase.from("training_materials")
+                        .select("content").eq("id", document.id).eq("updated_at", document.updated_at)
+                        .abortSignal(AbortSignal.timeout(15000)).single();
+                    if (error || !data) throw error || new Error("Материал недоступен");
+                    if (!cancelled) setPreviewContent({ id: document.id, content: data.content });
+                } catch {
+                    if (!cancelled) setPreviewError("Не удалось загрузить содержание. Закройте материал и попробуйте снова.");
+                } finally { if (!cancelled) setPreviewLoading(false); }
+                return;
+            }
             if (document.document_type === "google") {
                 setPreviewUrl(
                     getGooglePreview(document.document_url)
@@ -646,7 +675,7 @@ export default function TrainingMaterials({
                             </div>
                         ) : selectedDocument.document_type === "text" ? (
                             <div className="service-text-preview">
-                                {selectedDocument.content}
+                                {previewContent?.id === selectedDocument.id ? previewContent.content : null}
                             </div>
                         ) : selectedDocument.document_type === "image" &&
                             previewUrl ? (

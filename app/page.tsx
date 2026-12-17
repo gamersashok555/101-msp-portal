@@ -44,21 +44,39 @@ export default function Home() {
     setRevision(n => n + 1);
   }
   const [profileOpen, setProfileOpen] = useState(false);
-  const [username, setUsername] = useState("");
+  const [verifiedUserId, setVerifiedUserId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   useEffect(() => {
+    if (!verifiedUserId) return;
     let alive = true;
+    let pending = false;
     async function refresh() {
-      const {data} = await supabase.auth.getUser();
-      if (!data.user) return;
-      const result = await supabase.storage.from("profile-avatars").createSignedUrl(`${data.user.id}/avatar`, 300);
-      if (alive) setAvatarUrl(result.data?.signedUrl || "");
+      if (!alive || pending || document.visibilityState === "hidden") return;
+      pending = true;
+      try {
+        const { data, error } = await supabase.storage.from("profile-avatars")
+          .createSignedUrl(`${verifiedUserId}/avatar`, 300);
+        if (alive && !error && data?.signedUrl) setAvatarUrl(data.signedUrl);
+      } catch {
+        // An optional avatar must not interrupt the portal.
+      } finally { pending = false; }
     }
-    if (username) void refresh();
-    const timer = setInterval(() => { if (username) void refresh(); }, 240000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [username]);
+    let lastAttempt = 0;
+    function refreshIfDue() {
+      if (document.visibilityState === "hidden" || pending || Date.now() - lastAttempt < 240000) return;
+      lastAttempt = Date.now();
+      void refresh();
+    }
+    refreshIfDue();
+    const timer = window.setInterval(refreshIfDue, 15000);
+    document.addEventListener("visibilitychange", refreshIfDue);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfDue);
+    };
+  }, [verifiedUserId]);
 
 const router = useRouter();
 
@@ -77,89 +95,120 @@ useEffect(() => {
   let disposed = false;
   let checking = false;
   let ending = false;
+  let generation = 0;
+  let lastCheck = 0;
+  let verified = false;
+  let verifiedId = "";
+  let controller: AbortController | null = null;
+  let retry: number | undefined;
+  let eventTimer: number | undefined;
+  let failures = 0;
+
+  function bounded<T>(promise: PromiseLike<T>, ms = 10000): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error("Auth request timed out")), ms);
+      Promise.resolve(promise).then(
+        value => { window.clearTimeout(timer); resolve(value); },
+        error => { window.clearTimeout(timer); reject(error); }
+      );
+    });
+  }
+
+  function clearIdentity() {
+    verified = false;
+    verifiedId = "";
+    setMember(false); setRole(""); setVerifiedUserId("");
+    setDisplayName(""); setAvatarUrl(""); setProfileOpen(false);
+  }
 
   async function endSession() {
     if (disposed || ending) return;
     ending = true;
-    setMember(false);
-    setRole("");
-    setUsername("");
-    setDisplayName("");
+    clearIdentity();
     setAuthError("");
     setOauthFailure(false);
     setAccessDenied(true);
     setLoading(false);
     try {
-      const { error } = await supabase.auth.signOut({ scope: "local" });
+      const { error } = await bounded(supabase.auth.signOut({ scope: "local" }));
       if (error && !disposed) setAuthError("Не удалось завершить сессию. Обновите страницу.");
+    } catch {
+      if (!disposed) setAuthError("Не удалось завершить сессию. Обновите страницу.");
     } finally {
       if (!disposed) { ending = false; setSection("Главная"); }
     }
   }
 
-  async function checkUser() {
+  async function checkUser(force = false) {
     if (disposed || checking || ending) return;
+    if (!force && Date.now() - lastCheck < 10000) return;
+    window.clearTimeout(retry);
     checking = true;
+    lastCheck = Date.now();
+    const run = generation;
+    const request = new AbortController();
+    controller = request;
+    const current = () => !disposed && generation === run && !ending;
+    const deadline = window.setTimeout(() => request.abort(), 12000);
     try {
       const { data: { session }, error: sessionError } =
-        await supabase.auth.getSession();
-      if (disposed) return;
+        await bounded(supabase.auth.getSession());
+      if (!current()) return;
       if (sessionError) throw sessionError;
       if (!session) {
-        setMember(false); setRole(""); setUsername(""); setDisplayName(""); setAvatarUrl(""); setLoading(false);
+        clearIdentity(); setAuthError(""); setLoading(false);
+        failures = 0;
         return;
       }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("username, full_name, role, is_blocked")
-        .eq("id", session.user.id)
-        .maybeSingle();
-      if (disposed || ending) return;
-
-      // PostgREST rejects blocked accounts before the query runs.
+      if (verifiedId && verifiedId !== session.user.id) {
+        clearIdentity(); setSection("Главная");
+      }
+      const [profileResult, membership] = await bounded(Promise.all([
+        supabase.from("profiles").select("username, full_name, role, is_blocked")
+          .eq("id", session.user.id).abortSignal(request.signal).maybeSingle(),
+        supabase.rpc("is_regiment_member").abortSignal(request.signal)
+      ]), 12000);
+      if (!current()) return;
+      const { data: profile, error: profileError } = profileResult;
       if (profileError?.code === "42501" ||
-          (!profileError && (!profile || profile.is_blocked))) {
-        await endSession();
-        return;
+          (!profileError && (!profile || profile.is_blocked || !["admin", "officer", "instructor"].includes(profile.role)))) {
+        await endSession(); return;
       }
       if (profileError) throw profileError;
-      if (!profile || !["admin", "officer", "instructor"].includes(profile.role)) {
-        await endSession();
-        return;
-      }
-
-      const membership = await supabase.rpc("is_regiment_member");
-      if (disposed || ending) return;
       if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
-      const permitted = membership.data === true;
-      if (!permitted) {
-        await endSession();
-        return;
+      if (!membership.data || !profile) { await endSession(); return; }
+      const firstVerification = !verified;
+      verified = true;
+      verifiedId = session.user.id;
+      failures = 0;
+      setVerifiedUserId(session.user.id);
+      if (firstVerification) setDisplayName(profile.full_name?.trim() || "Новый пользователь");
+      setMember(true); setRole(profile.role);
+      setAccessDenied(false); setOauthFailure(false); setAuthError(""); setLoading(false);
+      // Optional display name must not delay access verification.
+      if (firstVerification) {
+        const nameRequest = new AbortController();
+        const nameTimer = window.setTimeout(() => nameRequest.abort(), 8000);
+        void Promise.resolve(supabase.from("personnel").select("full_name")
+          .eq("profile_id", session.user.id).abortSignal(nameRequest.signal).maybeSingle())
+          .then(({data, error}) => {
+            if (current() && verifiedId === session.user.id && !error && data?.full_name?.trim()) setDisplayName(data.full_name.trim());
+          }).catch(() => {}).finally(() => window.clearTimeout(nameTimer));
       }
-      const { data: personnel, error: personnelError } = permitted ? await supabase
-        .from("personnel")
-        .select("full_name")
-        .eq("profile_id", session.user.id)
-        .maybeSingle() : { data: null, error: null };
-      if (disposed || ending) return;
-      setUsername(profile.username || "");
-      setDisplayName((!personnelError && personnel?.full_name?.trim()) || profile.full_name?.trim() || "Новый пользователь");
-      setMember(permitted);
-      if (!permitted) setSection(previous => ["Главная", "Уведомления"].includes(previous) ? previous : "Главная");
-      setRole(permitted ? profile.role : "");
-      setAccessDenied(false);
-      setOauthFailure(false);
-      setAuthError("");
-      setLoading(false);
-    } catch {
-      if (!disposed && !ending) {
-        setMember(false);
-        setSection("Главная");
+    } catch (error) {
+      if (current()) {
+        console.warn("Portal authorization check failed", error instanceof Error ? error.name : "request error");
+        // Fail closed on an unverified connection; retain requested section for recovery.
+        clearIdentity();
         setAuthError("Не удалось проверить полномочия. Повторная проверка выполняется автоматически.");
         setLoading(false);
+        failures++;
+        retry = window.setTimeout(() => void checkUser(true), Math.min(30000, 3000 * 2 ** Math.min(failures - 1, 4)));
       }
     } finally {
+      window.clearTimeout(deadline);
+      request.abort();
+      if (controller === request) controller = null;
       checking = false;
     }
   }
@@ -175,32 +224,42 @@ useEffect(() => {
     window.history.replaceState(window.history.state, "", window.location.pathname + (query.toString() ? `?${query}` : ""));
   }
   void checkUser();
-  const interval = window.setInterval(() => void checkUser(), 30000);
+  const interval = window.setInterval(() => {
+    if (document.visibilityState === "visible") void checkUser();
+  }, 30000);
   const onVisible = () => {
     if (document.visibilityState === "visible") void checkUser();
   };
   const onFocus = () => void checkUser();
+  const onOnline = () => void checkUser(true);
+  window.addEventListener("online", onOnline);
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onFocus);
 
   const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
+      generation++;
+      controller?.abort();
+      window.clearTimeout(retry);
+      window.clearTimeout(eventTimer);
+      clearIdentity();
       ending = false;
-      setMember(false);
-    setRole("");
-      setUsername("");
-    setDisplayName("");
       setAuthError("");
       setAvatarUrl("");
       setLoading(false);
       setSection("Главная");
     } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
-      window.setTimeout(() => void checkUser(), 0);
+      window.clearTimeout(eventTimer);
+      eventTimer = window.setTimeout(() => void checkUser(!verified), 0);
     }
   });
 
   return () => {
     disposed = true;
+    controller?.abort();
+    window.clearTimeout(retry);
+    window.clearTimeout(eventTimer);
+    window.removeEventListener("online", onOnline);
     window.clearInterval(interval);
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onFocus);
