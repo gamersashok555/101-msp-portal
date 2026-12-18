@@ -6,7 +6,7 @@ type Unit={id:number;name:string;description:string|null;is_active:boolean;perso
 type History={id:string;action:string;actor_name:string|null;actor_full_name:string|null;created_at:string;details:Record<string,unknown>};
 type Mode="create"|"edit"|"archive"|"restore"|"history";
 export default function Units({role,onChanged}:{role:string;onChanged:()=>void}){
- const allowed=role==="admin"||role==="officer";
+ const allowed=role==="admin";
  const [units,setUnits]=useState<Unit[]>([]),[search,setSearch]=useState(""),[filter,setFilter]=useState("all"),[loading,setLoading]=useState(true),[error,setError]=useState(""),[version,setVersion]=useState(0);
  const [mode,setMode]=useState<Mode|null>(null),[selected,setSelected]=useState<Unit|null>(null),[name,setName]=useState(""),[description,setDescription]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[formError,setFormError]=useState(""),[history,setHistory]=useState<History[]>([]),[historyLoading,setHistoryLoading]=useState(false);
  useEffect(()=>{if(!allowed)return;let live=true;setLoading(true);setError("");void(async()=>{try{const {data,error}=await supabase.rpc("get_units_registry");if(error)throw error;if(!Array.isArray(data))throw new Error("Некорректный ответ сервера");if(live)setUnits(data);}catch(e){if(live)setError((e as Error).message||"Ошибка загрузки");}finally{if(live)setLoading(false);}})();return()=>{live=false;};},[allowed,version]);

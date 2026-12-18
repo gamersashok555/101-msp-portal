@@ -12,7 +12,7 @@ type Personnel = {
 export default function InviteUser({ onInvited }: { onInvited?: () => void }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("soldier");
+  const [role, setRole] = useState("instructor");
   const [personnelId, setPersonnelId] = useState("");
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   const [search, setSearch] = useState("");
@@ -24,7 +24,7 @@ export default function InviteUser({ onInvited }: { onInvited?: () => void }) {
   async function showModal() {
     setOpen(true);
     setEmail("");
-    setRole("soldier");
+    setRole("instructor");
     setPersonnelId("");
     setSearch("");
     setError("");
@@ -106,7 +106,7 @@ export default function InviteUser({ onInvited }: { onInvited?: () => void }) {
       setEmail("");
       setPersonnelId("");
       setSearch("");
-      setRole("soldier");
+      setRole("instructor");
       onInvited?.();
     } catch (e) {
       setError(
@@ -155,8 +155,8 @@ export default function InviteUser({ onInvited }: { onInvited?: () => void }) {
                 </h2>
 
                 <p>
-                  Предоставление доступа к информационному
-                  порталу и привязка к личному составу.
+                  Укажите почту Google инструктора или офицера и
+                  выберите его карточку личного состава.
                 </p>
               </div>
 
@@ -200,26 +200,13 @@ export default function InviteUser({ onInvited }: { onInvited?: () => void }) {
                 onChange={(e) => setRole(e.target.value)}
                 disabled={sending}
               >
-                <option value="soldier">
-                  Военнослужащий
-                </option>
                 <option value="instructor">
                   Инструктор
                 </option>
                 <option value="officer">
-                  Командование
-                </option>
-                <option value="admin">
-                  Администратор
+                  Офицер
                 </option>
               </select>
-
-              {role === "admin" && (
-                <div className="invite-warning">
-                  Пользователь получит административные
-                  полномочия на портале.
-                </div>
-              )}
 
               <label htmlFor="invite-search">
                 Карточка военнослужащего

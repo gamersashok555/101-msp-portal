@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import TrainingLessonDetails from "./TrainingLessonDetails";
 import { supabase } from "@/lib/supabase";
+import { kmbRpc, type StaffOverview } from "@/lib/kmb";
 
 type Cadet = { enrollment_id: string; personnel_id: string; full_name: string; rank: string | null; status: string; enrolled_at: string };
 
@@ -23,6 +24,8 @@ type Props = { instructorId: string; role: string; onBack: () => void };
 
 export default function InstructorCard({ instructorId, role, onBack }: Props) {
   const [data, setData] = useState<Details | null>(null);
+  const [overview, setOverview] = useState<StaffOverview|null>(null);
+  const [overviewError,setOverviewError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -54,7 +57,8 @@ export default function InstructorCard({ instructorId, role, onBack }: Props) {
     setLoading(true); setError(""); setData(null);
     async function load() {
       try {
-        const result = await supabase.rpc("get_instructor_details", { p_instructor_id: instructorId });
+        const [result, stats] = await Promise.all([supabase.rpc("get_instructor_details", { p_instructor_id: instructorId }), kmbRpc<StaffOverview[]>("kmb_staff_overview").then(data=>({data,error:""})).catch(()=>({data:[],error:"Не удалось загрузить показатели КМБ."}))]);
+        if (!cancelled) {setOverview(stats.data.find(x=>x.personnel_id===instructorId)||null);setOverviewError(stats.error);}
         if (result.error) throw result.error;
         if (!result.data?.instructor || !result.data?.statistics) throw new Error("Некорректный ответ сервера.");
         if (!cancelled) setData(result.data as Details);
@@ -88,7 +92,9 @@ export default function InstructorCard({ instructorId, role, onBack }: Props) {
           <div><span>Дата зачисления на службу</span><strong>{data.instructor.enlistment_date ? new Date(data.instructor.enlistment_date + "T00:00:00").toLocaleDateString("ru-RU") : "—"}</strong></div>
         </div>
       </div>
-      <h2 className="section-title">Учебная деятельность</h2>
+      {overview && <><h2 className="section-title">Показатели КМБ</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}>{[["Закреплено курсантов",overview.active_cadets],["КМБ пройден",overview.passed_cadets],["Завершено проведений",overview.completed_sessions]].map(([label,value])=><div key={label} className="panel"><div className="eyebrow">{label}</div><h2>{value}</h2></div>)}</div></>}
+      {overviewError && <p className="journal-muted">{overviewError}</p>}
+      <h2 className="section-title">Учебная деятельность (прежний учёт)</h2>
       <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(180px, 1fr))", gap:12}}>
         {stats.map(([label, value]) => <div className="panel" key={label}><div className="eyebrow">{label}</div><h2>{value}</h2></div>)}
       </div>

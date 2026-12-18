@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase as signedInSupabase } from "../lib/supabase";
+import { publicSupabase } from "../lib/publicSupabase";
 
 type NormativeDocument = {
     id: string;
@@ -24,6 +25,7 @@ export default function NormativeDocuments({
 }: {
     role: string;
 }) {
+    const supabase = role ? signedInSupabase : publicSupabase;
     const [documents, setDocuments] = useState<NormativeDocument[]>([]);
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);

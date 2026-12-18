@@ -1,5 +1,7 @@
 "use client";
 
+import AdminRecordDelete from "@/components/AdminRecordDelete";
+
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -404,6 +406,7 @@ function StaffAttestation() {
                     {new Date(
                       exam.created_at
                     ).toLocaleDateString("ru-RU")}
+                    <AdminRecordDelete role={role} category="exams" id={String(exam.id)} label={exam.title} onDeleted={loadData}/>
                   </td>
                 </tr>
               ))

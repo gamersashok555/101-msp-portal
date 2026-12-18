@@ -1,0 +1,47 @@
+.block {
+  width: 100%;
+  min-height: 235px;
+  padding: clamp(26px, 4vw, 48px) clamp(18px, 3vw, 40px);
+  margin-bottom: 25px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+  background: linear-gradient(120deg, var(--surface-card), #18211b);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.icon {
+  color: var(--gold);
+  font-size: 38px;
+  line-height: 1;
+}
+.title {
+  color: var(--text);
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  line-height: 1.24;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.block .button {
+  margin-top: 5px;
+  min-height: 48px;
+  padding: 14px 28px;
+  max-width: 100%;
+  font-size: 15px;
+}
+.block .button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+@media (max-width: 700px) {
+  .block {
+    min-height: 215px;
+    gap: 16px;
+  }
+  .block .button {
+    padding: 13px 20px;
+  }
+}

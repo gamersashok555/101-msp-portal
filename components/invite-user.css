@@ -18,7 +18,7 @@
   overflow-y: auto;
   padding: 28px;
   box-sizing: border-box;
-  background: #142019;
+  background: var(--surface-input);
   border: 1px solid rgba(197, 166, 107, 0.35);
   border-radius: 16px;
   color: #e8e8df;
@@ -39,7 +39,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #c5a66b;
+  color: var(--gold);
 }
 
 .invite-header h2 {
@@ -99,11 +99,11 @@
 .invite-form input:focus,
 .invite-form select:focus {
   outline: 2px solid rgba(197, 166, 107, 0.3);
-  border-color: #c5a66b;
+  border-color: var(--gold);
 }
 
 .invite-form select option {
-  background: #142019;
+  background: var(--surface-input);
   color: #e8e8df;
 }
 
@@ -171,9 +171,9 @@
 }
 
 .invite-primary {
-  background: #c5a66b;
-  color: #172019;
-  border: 1px solid #c5a66b;
+  background: var(--gold);
+  color: var(--surface-input);
+  border: 1px solid var(--gold);
 }
 
 .invite-primary:hover:not(:disabled) {

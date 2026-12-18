@@ -17,7 +17,7 @@
 .settings-card-heading h3 {
   margin: 0;
   font-size: 19px;
-  color: #c5a66b;
+  color: var(--gold);
 }
 
 .settings-card-heading p {
@@ -77,10 +77,10 @@
 .settings-actions button {
   min-height: 42px;
   padding: 9px 18px;
-  border: 1px solid #c5a66b;
+  border: 1px solid var(--gold);
   border-radius: 8px;
-  background: #c5a66b;
-  color: #172019;
+  background: var(--gold);
+  color: var(--surface-input);
   font: inherit;
   font-weight: 650;
   cursor: pointer;

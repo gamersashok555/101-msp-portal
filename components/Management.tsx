@@ -1,82 +1,69 @@
 
 "use client";
 
+import PortalIcon from "@/components/PortalIcon";
+
 import { useState } from "react";
 import Accounts from "./Accounts";
-import Permissions from "./Permissions";
 import Structure from "./Structure";
 import Audit from "./Audit";
 import Settings from "./Settings";
-import SignatureSettings from "./SignatureSettings";
 import CategoryDeletion from "./CategoryDeletion";
 import CategoryRestore from "./CategoryRestore";
 import "./structure.css";
 
 const modules = [
   {
-    id: "signature",
-    title: "Электронная подпись",
-    description: "Загрузка и замена личной электронной подписи.",
-    icon: "✎",
-    admin: false,
-  },
-  {
     id: "accounts",
-    title: "Управление аккаунтами",
-    description: "Приглашения, учётные записи, привязка личного состава и блокировки.",
-    icon: "♙",
-    admin: true,
-  },
-  {
-    id: "permissions",
-    title: "Права доступа",
-    description: "Системные роли и матрица полномочий.",
-    icon: "⚿",
+    title: "Аккаунты и доступ",
+    description: "Учётные записи, системные роли, матрица полномочий и блокировки.",
+    icon: "users",
     admin: true,
   },
   {
     id: "structure",
     title: "Организационно-штатная структура",
     description: "Подразделения, должности, звания и укомплектованность.",
-    icon: "▦",
+    icon: "network",
     admin: false,
   },
   {
     id: "audit",
     title: "Технический аудит",
     description: "Журнал операций портала.",
-    icon: "▤",
+    icon: "file",
     admin: true,
   },
   {
     id: "category-deletion",
     title: "Управление данными",
     description: "Предпросмотр, резервное копирование и массовое удаление по категориям.",
-    icon: "⚠",
+    icon: "database",
     admin: true,
   },
   {
     id: "category-restore",
     title: "Восстановление данных",
     description: "Проверка резервных копий JSON 1.0 и 2.0 и восстановление записей.",
-    icon: "↺",
+    icon: "restore",
     admin: true,
   },
   {
     id: "settings",
     title: "Настройки портала",
     description: "Общие параметры информационной системы.",
-    icon: "⚙",
+    icon: "settings",
     admin: true,
   },
 ];
 
 export default function Management({
-  role,
+  role, initialTarget,
 }: {
   role: string;
+  initialTarget?: string;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialTarget || null);
 
   if (role !== "admin" && role !== "officer") {
     return (
@@ -137,7 +124,7 @@ export default function Management({
                   }}
                   aria-hidden="true"
                 >
-                  {m.icon}
+                  <PortalIcon name={m.icon}/>
                 </strong>
 
                 <h3>{m.title}</h3>
@@ -149,8 +136,6 @@ export default function Management({
           </div>
         ) : current.id === "accounts" ? (
           <Accounts role={role} />
-        ) : current.id === "permissions" ? (
-          <Permissions role={role} />
         ) : current.id === "structure" ? (
           <Structure role={role} />
         ) : current.id === "audit" ? (
@@ -159,8 +144,6 @@ export default function Management({
           <CategoryDeletion role={role} />
         ) : current.id === "category-restore" ? (
           <CategoryRestore role={role} />
-        ) : current.id === "signature" ? (
-          <SignatureSettings />
         ) : current.id === "settings" ? (
           <Settings role={role} />
         ) : null}

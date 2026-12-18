@@ -510,7 +510,7 @@ export default function ReportForm() {
                                 {recipient.full_name}
                             </span>
                         ) : (
-                            <span style={{ color: "#d4a657" }}>
+                            <span style={{ color: "var(--gold)" }}>
                                 Должность вакантна
                             </span>
                         )}

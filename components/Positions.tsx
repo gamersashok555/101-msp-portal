@@ -7,7 +7,7 @@ type Position={id:number;name:string;unit_id:number;unit_name:string|null;unit_i
 type History={id:string;action:string;actor_name:string|null;actor_full_name:string|null;created_at:string;details:Record<string,unknown>};
 type Mode="create"|"edit"|"history";
 export default function Positions({role,onChanged}:{role:string;onChanged:()=>void}){
- const allowed=role==="admin"||role==="officer";
+ const allowed=role==="admin";
  const [positions,setPositions]=useState<Position[]>([]),[units,setUnits]=useState<Unit[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[version,setVersion]=useState(0);
  const [search,setSearch]=useState(""),[filter,setFilter]=useState("all"),[kind,setKind]=useState("all");
  const [mode,setMode]=useState<Mode|null>(null),[selected,setSelected]=useState<Position|null>(null),[name,setName]=useState(""),[unit,setUnit]=useState(""),[limited,setLimited]=useState(false),[limit,setLimit]=useState("1"),[busy,setBusy]=useState(false),[formError,setFormError]=useState("");

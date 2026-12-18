@@ -69,11 +69,11 @@ export default function LoginPage() {
         aria-labelledby="login-title"
       >
         <h2 id="login-title">
-          Авторизация
+          Вход в систему
         </h2>
 
         <p className={styles.hint}>
-          Вход для должностных лиц подразделения
+          Используйте Google-аккаунт, указанный администратором.
         </p>
 
         <div className={styles.form}>
@@ -129,13 +129,11 @@ export default function LoginPage() {
         </div>
 
         <p className={styles.notice}>
-          Авторизация осуществляется исключительно
-          должностными лицами подразделения.
+          Вход доступен предварительно зарегистрированным инструкторам, офицерам и администрации портала.
         </p>
 
         <p className={styles.help}>
-          Доступ предоставляется администратором
-          информационного портала.
+          Если у вас нет доступа, обратитесь к администратору.
         </p>
 
         <p className={styles.help}>

@@ -50,7 +50,7 @@
     border: 1px solid rgba(239, 68, 68, 0.3);
     border-radius: 6px;
     background: rgba(239, 68, 68, 0.08);
-    color: #f87171;
+    color: var(--danger);
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -67,7 +67,7 @@
 }
 
 .cd-warning strong {
-    color: #f87171;
+    color: var(--danger);
     font-size: 15px;
 }
 
@@ -218,7 +218,7 @@
 }
 
 .cd-summary .cd-count {
-    color: #f87171;
+    color: var(--danger);
     font-size: 28px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -357,7 +357,7 @@
     background: rgba(239, 68, 68, 0.07);
     border: 1px solid rgba(239, 68, 68, 0.3);
     border-radius: 8px;
-    color: #f87171;
+    color: var(--danger);
 }
 
 .cd-error p {

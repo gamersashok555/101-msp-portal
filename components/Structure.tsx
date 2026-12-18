@@ -39,7 +39,7 @@ export default function Structure({role}:{role:string}) {
  const active=units.filter(u=>u.is_active).sort((a,b)=>a.id-b.id);
  return <section className="structure-root portal-enter" key={tab}>
   <header className="structure-header"><div><h2>Организационно-штатная структура</h2><p>101-й гвардейский мотострелковый полк</p></div><button onClick={()=>setReload(n=>n+1)} disabled={loading}>Обновить</button></header>
-  <nav className="structure-tabs" aria-label="Разделы структуры">{tabs.map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}</nav>
+  <nav className="structure-tabs" aria-label="Разделы структуры">{tabs.map((name,i)=>role!=="admin"&&[1,2,3].includes(i)?null:<button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}</nav>
   {tab===1?<Units role={role} onChanged={()=>setReload(n=>n+1)}/>:tab===2?<Positions role={role} onChanged={()=>setReload(n=>n+1)}/>:tab===3?<Ranks role={role} onChanged={()=>setReload(n=>n+1)}/>:tab===4?<Staffing role={role} reload={reload}/>:loading?<div className="structure-panel" role="status">Загрузка структуры…</div>:error?<div className="structure-panel structure-error" role="alert">{error} <button onClick={()=>setReload(n=>n+1)}>Повторить</button></div>:summary&&<>
    <div className="structure-stats">{[["Личный состав",summary.total_personnel],["Подразделения",summary.active_units],["Виды должностей",summary.active_positions],["Вакантные места",summary.vacant_slots]].map(([label,value])=><div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>
    <div className="structure-hq"><small>Организационная структура</small><h3>101-й гвардейский мотострелковый полк</h3><span>{summary.total_personnel} военнослужащих</span></div>

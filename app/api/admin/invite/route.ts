@@ -6,13 +6,22 @@ export async function POST(request: NextRequest) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+    const requestUrl = new URL(request.url);
+    const local = process.env.NODE_ENV !== "production" &&
+      ["localhost", "127.0.0.1"].includes(requestUrl.hostname);
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (local ? requestUrl.origin : "");
 
     if (!url || !anonKey || !serviceKey || !siteUrl) {
       return NextResponse.json(
         { error: "Сервер не настроен" },
         { status: 500 }
       );
+    }
+
+    const redirectUrl = new URL("/", siteUrl);
+    if (redirectUrl.protocol !== "https:" &&
+        !(redirectUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirectUrl.hostname))) {
+      return NextResponse.json({ error: "Некорректный адрес портала" }, { status: 500 });
     }
 
     const authorization = request.headers.get("authorization");
@@ -59,7 +68,7 @@ export async function POST(request: NextRequest) {
   .single();
 
 if (profileError || !profile) {
-  console.error("Profile lookup error:", profileError);
+  console.error("Invitation actor profile lookup failed", profileError?.code);
 
   return NextResponse.json(
     { error: "Не удалось получить профиль пользователя" },
@@ -81,7 +90,10 @@ if (profile.role !== "admin") {
   );
 }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
+    }
 
     const email =
       typeof body.email === "string"
@@ -92,10 +104,8 @@ if (profile.role !== "admin") {
     const personnelId = body.personnel_id;
 
     const allowedRoles = [
-      "admin",
       "officer",
       "instructor",
-      "soldier",
     ];
 
     if (
@@ -197,11 +207,11 @@ if (profile.role !== "admin") {
       );
     }
 
-    const { error: inviteError } =
+    const { data: invited, error: inviteError } =
       await adminClient.auth.admin.inviteUserByEmail(
         email,
         {
-          redirectTo: new URL("/", siteUrl).toString(),
+          redirectTo: redirectUrl.toString(),
           data: {
             invitation_token: invitation.invitation_token,
             full_name: personnel.full_name,
@@ -216,7 +226,7 @@ if (profile.role !== "admin") {
         .eq("id", invitation.id)
         .eq("status", "pending");
 
-      console.error("Invitation error:", inviteError.message);
+      console.error("Invitation failed", inviteError.code || inviteError.status);
 
       return NextResponse.json(
         {
@@ -227,13 +237,34 @@ if (profile.role !== "admin") {
       );
     }
 
+    if (!invited?.user) {
+      return NextResponse.json(
+        { error: "Не удалось подтвердить создание аккаунта. Проверьте реестр аккаунтов." },
+        { status: 502 }
+      );
+    }
+
+    // The existing auth.users trigger creates the profile and links personnel.
+    const { data: linked, error: linkError } = await adminClient
+      .from("personnel")
+      .select("id")
+      .eq("id", personnelId)
+      .eq("profile_id", invited.user.id)
+      .maybeSingle();
+    if (linkError || !linked) {
+      return NextResponse.json(
+        { error: "Аккаунт создан, но не удалось подтвердить привязку. Проверьте реестр аккаунтов." },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       message: "Приглашение успешно отправлено",
       personnel_name: personnel.full_name,
     });
-  } catch (error) {
-    console.error("Invitation API error:", error);
+  } catch {
+    console.error("Invitation API internal error");
 
     return NextResponse.json(
       { error: "Внутренняя ошибка сервера" },

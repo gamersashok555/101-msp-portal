@@ -7,13 +7,13 @@ type TurnstileApi = {
   remove: (id: string) => void;
 };
 function api() { return (window as Window & { turnstile?: TurnstileApi }).turnstile; }
-export default function Turnstile({ onToken, attempt }: { onToken: (token: string) => void; attempt: number }) {
+export default function Turnstile({ onToken, attempt, action, siteKey }: { onToken: (token: string) => void; attempt: number; action?: string; siteKey?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [detail, setDetail] = useState("");
   const [retry, setRetry] = useState(0);
-  const key = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const key = siteKey || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   useEffect(() => {
     onToken("");
     const client = api();
@@ -24,7 +24,7 @@ export default function Turnstile({ onToken, attempt }: { onToken: (token: strin
     let id: string;
     try {
       id = client.render(host.current, {
-        sitekey: key, theme: "dark", size: "normal",
+        sitekey: key, theme: "dark", size: "normal", ...(action ? { action } : {}),
         callback: (token: string) => { if (active) { setFailed(false); onToken(token); } },
         "expired-callback": () => { if (active) onToken(""); },
         "timeout-callback": () => { if (active) { onToken(""); setFailed(true); } },
@@ -32,7 +32,7 @@ export default function Turnstile({ onToken, attempt }: { onToken: (token: strin
       });
     } catch (error) { setDetail(error instanceof Error ? error.message : String(error)); console.error("Turnstile render:", error); setFailed(true); return; }
     return () => { active = false; client.remove(id); };
-  }, [ready, key, attempt, retry, onToken]);
+  }, [ready, key, attempt, retry, onToken, action]);
   if (!key) return <p role="alert">Не настроен ключ проверки безопасности. Обратитесь к администратору.</p>;
   return <div style={{ minWidth: 0 }}>
     <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={() => setReady(true)} onError={() => setFailed(true)} />

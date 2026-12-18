@@ -1,101 +1,54 @@
 "use client";
-
 import { useEffect, useState } from "react";
-import InstructorCard from "./InstructorCard";
 import { supabase } from "@/lib/supabase";
+import { publicSupabase } from "@/lib/publicSupabase";
+import { allCadets, kmbRpc, type StaffOverview, type Cadet } from "@/lib/kmb";
+import { Modal } from "./kmb/Common";
+import styles from "./Instructors.module.css";
 
-type Instructor = {
-  id: string;
-  full_name: string;
-  rank: string | null;
-  position: string | null;
-  unit: string | null;
-  status: string | null;
-  is_own: boolean;
-  active_cadets: number;
-  lessons_count: number;
-  can_view_details: boolean;
-};
-
-type Props = { role: string; onOpenInstructor?: (id: string) => void };
-
-export default function Instructors({ role, onOpenInstructor }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [items, setItems] = useState<Instructor[]>([]);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError("");
-    async function load() {
+type Row = {id:string;full_name:string;rank:string|null;position:string|null;unit:string|null;status:string|null};
+const columns = [["full_name","ФИО"],["rank","Звание"],["position","Должность"],["unit","Подразделение"],["status","Статус"]] as const;
+export default function Instructors({role}:{role:string;onOpenInstructor?:(id:string)=>void}) {
+  const [rows,setRows]=useState<Row[]>([]),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+  const [stats,setStats]=useState<StaffOverview[]>([]),[statsError,setStatsError]=useState(false),[selected,setSelected]=useState<Row|null>(null);
+  const [cadets,setCadets]=useState<Cadet[]>([]),[cadetError,setCadetError]=useState(""),[cadetLoading,setCadetLoading]=useState(false);
+  useEffect(()=>{
+    let alive=true;
+    async function load(){
+      setLoading(true);setError("");setStats([]);setStatsError(false);
       try {
-        const { data, error } = await supabase.rpc("get_instructors_registry");
-        if (error) throw error;
-        if (!Array.isArray(data)) throw new Error("Некорректный ответ сервера.");
-        if (!cancelled) setItems(data as Instructor[]);
-      } catch (err) {
-        if (!cancelled) setError((err as { message?: string })?.message || "Не удалось загрузить реестр.");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+        const {data,error}=await (role?supabase:publicSupabase).rpc("get_instructors_registry");
+        if(error||!Array.isArray(data))throw new Error(error?.message||"Некорректный ответ сервера.");
+        if(alive)setRows(data as Row[]);
+        if(role){try{const result=await kmbRpc<StaffOverview[]>("kmb_staff_overview");if(alive)setStats(result);}catch{if(alive)setStatsError(true);}}
+      }catch{if(alive)setError("Не удалось загрузить реестр.");}finally{if(alive)setLoading(false);}
     }
-    void load();
-    return () => { cancelled = true; };
-  }, [role, reload]);
-
-  const query = search.trim().toLocaleLowerCase("ru-RU");
-  const visible = items.filter(item => [item.full_name, item.rank, item.position, item.unit].some(value => (value || "").toLocaleLowerCase("ru-RU").includes(query)));
-
-  if (selectedId) return <InstructorCard instructorId={selectedId} role={role} onBack={() => { setSelectedId(null); setReload(v => v + 1); }} />;
-
-  return (
-    <div className="journal-container">
-      <div className="journal-header">
-        <div>
-          <h1>Инструкторский состав</h1>
-          <p>101-й гвардейский мотострелковый полк</p>
-        </div>
-      </div>
-      <div className="journal-filters">
-        <input className="journal-search" aria-label="Поиск инструктора" placeholder="Поиск по ФИО, званию, должности..." value={search} onChange={event => setSearch(event.target.value)} />
-        {search && <button type="button" className="journal-secondary-button" onClick={() => setSearch("")}>Сбросить поиск</button>}
-      </div>
-      {loading ? <div className="journal-empty">Загрузка реестра...</div> : error ? (
-        <div className="journal-error" role="alert">
-          <p>{error}</p>
-          <button type="button" className="journal-secondary-button" onClick={() => setReload(value => value + 1)}>Повторить</button>
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="journal-empty">{query ? "По вашему запросу ничего не найдено." : "В реестре пока нет инструкторов."}</div>
-      ) : (
-        <div className="journal-list">
-          {visible.map(item => (
-            <article key={item.id} className="journal-card">
-              <div className="journal-card-top">
-                <span className="journal-number">{item.rank || "Звание не указано"}</span>
-                {item.is_own && <span className="journal-date">Ваша карточка</span>}
-              </div>
-              <h3>{item.full_name}</h3>
-              <p className="journal-card-subject">{item.position || "Должность не указана"}</p>
-              <p className="journal-instructor">{item.unit || "Подразделение не указано"}</p>
-              <span className="cadets-status">{item.status || "Статус не указан"}</span>
-              <div className="journal-card-footer">
-                <div className="journal-card-meta">
-                  <span>Закреплено курсантов: <strong>{item.active_cadets}</strong></span>
-                  <span>Проведено занятий: <strong>{item.lessons_count}</strong></span>
-                </div>
-                {item.can_view_details && (
-                  <button type="button" className="journal-details-button" onClick={() => onOpenInstructor ? onOpenInstructor(item.id) : setSelectedId(item.id)}>Открыть карточку</button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    void load();return()=>{alive=false;};
+  },[role,retry]);
+  useEffect(()=>{
+    if(!selected||!role)return;
+    let alive=true;const id=selected.id;
+    async function load(){
+      setCadets([]);setCadetError("");setCadetLoading(true);
+      try{
+        const {data,error}=await supabase.from("personnel").select("profile_id").eq("id",id).single();
+        if(error)throw error;
+        const expected=stats.find(x=>x.personnel_id===id)?.active_cadets;
+        const result=data?.profile_id?(await allCadets()).filter(c=>c.responsible_profile_id===data.profile_id&&c.status!=="passed"):[];
+        if(expected!==undefined&&result.length!==Number(expected))throw new Error("Список недоступен полностью или данные изменились. Обновите реестр.");
+        if(alive)setCadets(result);
+      }catch(e){if(alive)setCadetError((e as {message?:string})?.message||"Не удалось загрузить список.");}finally{if(alive)setCadetLoading(false);}
+    }
+    void load();return()=>{alive=false;};
+  },[selected,role,stats]);
+  const filtered=rows.filter(row=>columns.some(([key])=>String(row[key]??"").toLocaleLowerCase("ru-RU").includes(search.trim().toLocaleLowerCase("ru-RU"))));
+  return <div className="journal-container">
+    <div className="journal-header"><div><h1>Инструкторский состав</h1><p>{role?"Реестр инструкторов":"Публичный реестр · только просмотр"}</p></div></div>
+    <div className="journal-filters"><input className="journal-search" placeholder="Поиск по реестру..." aria-label="Поиск по реестру" value={search} onChange={e=>setSearch(e.target.value)}/><button type="button" className="journal-secondary-button" onClick={()=>setRetry(x=>x+1)} disabled={loading}>Обновить</button></div>
+    {loading?<div className="journal-empty">Загрузка реестра...</div>:error?<div className="journal-error" role="alert">{error}</div>:!filtered.length?<div className="journal-empty">Записей нет.</div>:<div className="personnel-table-wrapper"><table className="personnel-table"><thead><tr>{columns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{filtered.map(row=>{const stat=stats.find(x=>x.personnel_id===row.id);return <InstructorRows key={row.id} row={row} role={role} stat={stat} statsError={statsError} onSelect={()=>setSelected(row)}/>;})}</tbody></table></div>}
+    {role&&selected&&<Modal title="Закреплённые курсанты" onClose={()=>setSelected(null)}><p>{selected.full_name}</p>{cadetLoading?<p>Загрузка...</p>:cadetError?<p role="alert">{cadetError}</p>:cadets.length?<ol>{cadets.map(c=><li key={c.id}>{c.full_name}</li>)}</ol>:<p>Нет закреплённых курсантов.</p>}</Modal>}
+  </div>;
+}
+function InstructorRows({row,role,stat,statsError,onSelect}:{row:Row;role:string;stat?:StaffOverview;statsError:boolean;onSelect:()=>void}){
+  return <><tr>{columns.map(([key])=><td key={key}>{key==="status"?<span className={`personnel-status ${row.status==="На службе"?"personnel-on-duty":row.status==="В отпуске"?"personnel-on-leave":"personnel-legacy"}`}>{row.status||"—"}</span>:row[key]||"—"}</td>)}</tr>{role&&<tr><td colSpan={columns.length}><div className={styles.stats}><div className={styles.tile}><strong>{stat?.completed_sessions??"—"}</strong><span>Проведено КМБ</span></div><button type="button" className={styles.tile} onClick={onSelect}><strong>{stat?.active_cadets??"—"}</strong><span>Закреплено курсантов ›</span></button></div>{statsError&&<small>Показатели недоступны.</small>}</td></tr>}</>;
 }

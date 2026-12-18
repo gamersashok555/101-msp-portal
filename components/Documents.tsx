@@ -1,18 +1,20 @@
 "use client";
 
+import PortalIcon from "@/components/PortalIcon";
+
 import { useState } from "react";
 import NormativeDocuments from "./NormativeDocuments";
 import ServiceDocuments from "./ServiceDocuments";
 
 const modules = [
     {
-        icon: "§",
+        icon: "book",
         name: "Нормативные документы",
         description:
             "Уставы, положения, регламенты и инструкции."
     },
     {
-        icon: "▦",
+        icon: "folder",
         name: "Служебная документация",
         description:
             "Внутренняя документация полка и его подразделений."
@@ -56,7 +58,7 @@ export default function Documents({ role }: { role: string }) {
                                 }
                             >
                                 <div className="training-icon">
-                                    {module.icon}
+                                    <PortalIcon name={module.icon}/>
                                 </div>
 
                                 <h3>{module.name}</h3>

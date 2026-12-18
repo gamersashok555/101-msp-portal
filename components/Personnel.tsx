@@ -1,8 +1,10 @@
-
 "use client";
 
+import AdminRecordDelete from "@/components/AdminRecordDelete";
+
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase as signedInSupabase } from "@/lib/supabase";
+import { publicSupabase } from "@/lib/publicSupabase";
 
 type Rank = {
   id: number;
@@ -38,8 +40,9 @@ const emptyForm = {
   status: "На службе",
 };
 
-export default function Personnel({ role }: { role: string }) {
-  const [personnel, setPersonnel] = useState<Soldier[]>([]);
+export default function Personnel({ role, initialCreate = false }: { role: string; initialCreate?: boolean }) {
+  const supabase = role ? signedInSupabase : publicSupabase;
+    const [personnel, setPersonnel] = useState<Soldier[]>([]);
   const [ranks, setRanks] = useState<Rank[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -51,7 +54,7 @@ export default function Personnel({ role }: { role: string }) {
   const [unitFilter, setUnitFilter] = useState("");
   const [rankFilter, setRankFilter] = useState("");
 
-  const [modal, setModal] = useState(false);
+  const [modal, setModal] = useState(initialCreate && ["admin", "officer"].includes(role));
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
 
@@ -105,7 +108,7 @@ export default function Personnel({ role }: { role: string }) {
       rank_id: String(soldier.rank_id || ""),
       unit_id: String(soldier.unit_id || ""),
       position_id: String(soldier.position_id || ""),
-      status: soldier.status,
+      status: ["На службе", "В отпуске"].includes(soldier.status) ? soldier.status : "",
     });
     setError("");
     setModal(true);
@@ -229,40 +232,28 @@ export default function Personnel({ role }: { role: string }) {
         <div className="login-error">{error}</div>
       )}
 
+      {([true,false] as const).map(command => {
+        const members = filtered.filter(soldier => (units.find(u => u.id === soldier.unit_id)?.name.trim().toLowerCase() === "командование полка") === command);
+        return <div key={String(command)} style={{marginBottom:24}}>
+        <h2 style={{fontSize:18,margin:"16px 0 12px"}}>{command ? "Командный состав" : "Основной состав"} · {members.length}</h2>
       <div className="personnel-table-wrapper">
         <table className="personnel-table">
           <thead>
             <tr>
               <th>ФИО</th>
-              <th>Звание</th>
               <th>Подразделение</th>
-              <th>Должность</th>
               <th>Статус</th>
               {canManage && <th>Действия</th>}
             </tr>
           </thead>
 
           <tbody>
-            {filtered.map((soldier) => (
+            {members.map((soldier) => (
               <tr key={soldier.id}>
-                <td>{soldier.full_name}</td>
+                <td><strong>{soldier.full_name}</strong><div style={{opacity:0.75,fontSize:13,marginTop:4}}>{ranks.find(r=>r.id===soldier.rank_id)?.name || "—"} · {positions.find(p=>p.id===soldier.position_id)?.name || "—"}</div></td>
+                <td>{units.find(u=>u.id===soldier.unit_id)?.name || "—"}</td>
                 <td>
-                  {ranks.find(
-                    (r) => r.id === soldier.rank_id
-                  )?.name || "—"}
-                </td>
-                <td>
-                  {units.find(
-                    (u) => u.id === soldier.unit_id
-                  )?.name || "—"}
-                </td>
-                <td>
-                  {positions.find(
-                    (p) => p.id === soldier.position_id
-                  )?.name || "—"}
-                </td>
-                <td>
-                  <span className="personnel-status">
+                  <span className={`personnel-status ${soldier.status === "На службе" ? "personnel-on-duty" : soldier.status === "В отпуске" ? "personnel-on-leave" : "personnel-legacy"}`}>
                     {soldier.status}
                   </span>
                 </td>
@@ -275,6 +266,7 @@ export default function Personnel({ role }: { role: string }) {
                     >
                       Изменить
                     </button>
+                    <AdminRecordDelete role={role} category="personnel" id={String(soldier.id)} label={soldier.full_name} onDeleted={loadData}/>
                   </td>
                 )}
               </tr>
@@ -286,7 +278,7 @@ export default function Personnel({ role }: { role: string }) {
           <div className="personnel-empty">
             Загрузка личного состава...
           </div>
-        ) : filtered.length === 0 ? (
+        ) : members.length === 0 ? (
           <div className="personnel-empty">
             <h3>Записи не найдены</h3>
             <p>
@@ -297,6 +289,8 @@ export default function Personnel({ role }: { role: string }) {
           </div>
         ) : null}
       </div>
+
+      </div>; })}
 
       {modal && (
         <div className="personnel-overlay">
@@ -402,6 +396,7 @@ export default function Personnel({ role }: { role: string }) {
 
               <label>Статус</label>
               <select
+                required
                 value={form.status}
                 onChange={(e) =>
                   setForm({
@@ -410,10 +405,9 @@ export default function Personnel({ role }: { role: string }) {
                   })
                 }
               >
+                <option value="" disabled>Выберите статус</option>
                 <option>На службе</option>
                 <option>В отпуске</option>
-                <option>Отстранён</option>
-                <option>Уволен</option>
               </select>
 
               {error && (

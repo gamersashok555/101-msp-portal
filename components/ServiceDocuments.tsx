@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase as signedInSupabase } from "../lib/supabase";
+import { publicSupabase } from "../lib/publicSupabase";
 type ServiceDocument = {
     id: string;
     title: string;
@@ -104,6 +105,7 @@ export default function ServiceDocuments({
 }: {
     role: string;
 }) {
+    const supabase = role ? signedInSupabase : publicSupabase;
     const [documents, setDocuments] =
         useState<ServiceDocument[]>([]);
     const [activeFolder, setActiveFolder] =
@@ -113,7 +115,6 @@ export default function ServiceDocuments({
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [previewContent, setPreviewContent] = useState<{id: string; content: string | null} | null>(null);
     const [previewUrl, setPreviewUrl] =
         useState<string | null>(null);
     const [previewLoading, setPreviewLoading] =
@@ -146,21 +147,8 @@ export default function ServiceDocuments({
     function message(e: unknown) {
         return e && typeof e === "object" && "message" in e ? String(e.message) : "Неизвестная ошибка";
     }
-    async function openForm(doc: ServiceDocument | null = null) {
+    function openForm(doc: ServiceDocument | null = null) {
         if (!canManage || busy) return;
-        if (doc?.document_type === "text") {
-            setBusy(true); setWarning("");
-            try {
-                const { data, error } = await supabase.from("service_documents")
-                    .select("content").eq("id", doc.id).eq("updated_at", doc.updated_at)
-                    .abortSignal(AbortSignal.timeout(15000)).single();
-                if (error || !data) throw error || new Error("Документ недоступен");
-                doc = { ...doc, content: data.content };
-            } catch (e) {
-                setWarning("Не удалось загрузить содержание для редактирования. " + message(e));
-                return;
-            } finally { setBusy(false); }
-        }
         setEditing(doc); setTitle(doc?.title || "");
         const folder = doc?.category || activeFolder || categories[0].name;
         setCategory(folder); setKind(doc?.document_type || "google");
@@ -255,15 +243,11 @@ export default function ServiceDocuments({
         setLoading(true);
         setError("");
         try {
-            const { data, error } = await supabase
-                .from("service_documents")
-                .select("id,title,category,document_type,access_level,description,document_url,file_path,file_name,file_size,mime_type,created_at,updated_at")
-                .abortSignal(AbortSignal.timeout(15000))
-                .order("created_at", {
-                    ascending: false
-                });
+            const query = supabase.from("service_documents").select("*");
+            const { data, error } = await (role ? query : query.eq("access_level", "all"))
+                .order("created_at", { ascending: false });
             if (error) throw error;
-            setDocuments((data || []).map(doc => ({ ...doc, content: null })));
+            setDocuments(data || []);
         } catch {
             setError(
                 "Не удалось загрузить служебные документы."
@@ -277,26 +261,12 @@ export default function ServiceDocuments({
     }, [role]);
     useEffect(() => {
         let cancelled = false;
-        setPreviewContent(null);
         setPreviewUrl(null);
         setPreviewError("");
         setPreviewLoading(false);
         if (!selectedDocument) return;
         const document = selectedDocument;
         async function preparePreview() {
-            if (document.document_type === "text") {
-                setPreviewLoading(true);
-                try {
-                    const { data, error } = await supabase.from("service_documents")
-                        .select("content").eq("id", document.id).eq("updated_at", document.updated_at)
-                        .abortSignal(AbortSignal.timeout(15000)).single();
-                    if (error || !data) throw error || new Error("Документ недоступен");
-                    if (!cancelled) setPreviewContent({ id: document.id, content: data.content });
-                } catch {
-                    if (!cancelled) setPreviewError("Не удалось загрузить содержание. Закройте документ и попробуйте снова.");
-                } finally { if (!cancelled) setPreviewLoading(false); }
-                return;
-            }
             if (document.document_type === "google") {
                 setPreviewUrl(
                     getGooglePreview(document.document_url)
@@ -649,7 +619,7 @@ export default function ServiceDocuments({
                             </div>
                         ) : selectedDocument.document_type === "text" ? (
                             <div className="service-text-preview">
-                                {previewContent?.id === selectedDocument.id ? previewContent.content : null}
+                                {selectedDocument.content}
                             </div>
                         ) : selectedDocument.document_type === "image" &&
                             previewUrl ? (

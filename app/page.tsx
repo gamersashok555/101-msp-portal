@@ -1,274 +1,235 @@
 
 "use client";
 
+import PortalIcon from "@/components/PortalIcon";
+
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
 import NewYearTheme, { SnowCap } from "@/components/NewYearTheme";
 import NotificationBell from "@/components/NotificationBell";
+import Link from "next/link";
+
+import type { KmbTarget } from "@/lib/kmb";
 import styles from "./profile.module.css";
+import homeStyles from "./home-dashboard.module.css";
 
 function SectionLoading() {
   return <p role="status" aria-live="polite">Загрузка раздела…</p>;
 }
 
+const PublicSections = dynamic(() => import("@/components/PublicSections"), { loading: SectionLoading });
+const PublicKmbApplication = dynamic(() => import("@/components/kmb/PublicKmbApplication"), { loading: SectionLoading });
 const Personnel = dynamic(() => import("@/components/Personnel"), { loading: SectionLoading });
 const Training = dynamic(() => import("@/components/Training"), { loading: SectionLoading });
 const Documents = dynamic(() => import("@/components/Documents"), { loading: SectionLoading });
 const Management = dynamic(() => import("@/components/Management"), { loading: SectionLoading });
 const NotificationCenter = dynamic(() => import("@/components/NotificationCenter"), { loading: SectionLoading });
+const UserProfile = dynamic(() => import("@/components/UserProfile"), { loading: SectionLoading });
+
+const publicSections: string[] = ["Главная", "Личный состав", "Учебная часть", "Документооборот"];
 
 const sections = [
-  { icon: "⌂", name: "Главная" },
-  { icon: "♟", name: "Личный состав" },
-  { icon: "★", name: "Учебная часть" },
-  { icon: "▤", name: "Документооборот" },
-  { icon: "⚙", name: "Управление" },
+  { icon: "home", name: "Главная" },
+  { icon: "users", name: "Личный состав" },
+  { icon: "school", name: "Учебная часть" },
+  { icon: "folder", name: "Документооборот" },
+  { icon: "shield", name: "Управление" },
 ];
-
 
 export default function Home() {
   const [requestedSection, setSection] = useState("Главная");
+  const [guestKmbOpen, setGuestKmbOpen] = useState(false);
+  const [trainingTarget,setTrainingTarget] = useState<KmbTarget|undefined>(undefined);
   const [member, setMember] = useState(false);
   const [role, setRole] = useState("");
-  const allowed = (section: string) => ["Главная", "Личный состав", "Учебная часть", "Документооборот"].includes(section) || (member && (section === "Уведомления" || (section === "Управление" && ["admin", "officer"].includes(role))));
+  const allowed = (section: string) => publicSections.includes(section) || (!!role && (["Личный кабинет", "Уведомления"].includes(section) || (member && section === "Управление" && ["admin", "officer"].includes(role))));
   const active = allowed(requestedSection) ? requestedSection : "Главная";
   const [revision, setRevision] = useState(0);
-  const edited = useRef(false);
-  function setActive(section: string) {
+  function setActive(section: string, target?: KmbTarget, shortcut?: "structure" | "create") {
     if (!allowed(section)) return;
-    if (edited.current && !window.confirm("В разделе изменялись поля. Несохранённые данные могут быть потеряны. Продолжить?")) return;
-    edited.current = false;
+    setManagementTarget(section === "Управление" && shortcut === "structure" ? "structure" : undefined);
+    setPersonnelCreate(section === "Личный состав" && shortcut === "create");
+    setGuestKmbOpen(false);
+    setTrainingTarget(section === "Учебная часть" ? target : undefined);
     setSection(section);
     setRevision(n => n + 1);
   }
   const [profileOpen, setProfileOpen] = useState(false);
-  const [verifiedUserId, setVerifiedUserId] = useState("");
+  const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [service, setService] = useState({rank:"", position:"", status:""});
+  const [managementTarget, setManagementTarget] = useState<string | undefined>();
+  const [personnelCreate, setPersonnelCreate] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   useEffect(() => {
-    if (!verifiedUserId) return;
     let alive = true;
-    let pending = false;
     async function refresh() {
-      if (!alive || pending || document.visibilityState === "hidden") return;
-      pending = true;
-      try {
-        const { data, error } = await supabase.storage.from("profile-avatars")
-          .createSignedUrl(`${verifiedUserId}/avatar`, 300);
-        if (alive && !error && data?.signedUrl) setAvatarUrl(data.signedUrl);
-      } catch {
-        // An optional avatar must not interrupt the portal.
-      } finally { pending = false; }
+      const {data} = await supabase.auth.getUser();
+      if (!data.user) return;
+      const result = await supabase.storage.from("profile-avatars").createSignedUrl(`${data.user.id}/avatar`, 300);
+      if (alive) setAvatarUrl(result.data?.signedUrl || "");
     }
-    let lastAttempt = 0;
-    function refreshIfDue() {
-      if (document.visibilityState === "hidden" || pending || Date.now() - lastAttempt < 240000) return;
-      lastAttempt = Date.now();
-      void refresh();
-    }
-    refreshIfDue();
-    const timer = window.setInterval(refreshIfDue, 15000);
-    document.addEventListener("visibilitychange", refreshIfDue);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshIfDue);
-    };
-  }, [verifiedUserId]);
-
-const router = useRouter();
+    if (username) void refresh();
+    const timer = setInterval(() => { if (username) void refresh(); }, 240000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [username]);
 
 const [loading, setLoading] = useState(true);
 
 const [authError, setAuthError] = useState("");
-const [accessDenied, setAccessDenied] = useState(false);
-const [oauthFailure, setOauthFailure] = useState(false);
-const denialButton = useRef<HTMLButtonElement>(null);
-useEffect(() => {
-  if (accessDenied) denialButton.current?.focus();
-}, [accessDenied]);
-
-
+const oauthFailureMessage = useRef("");
 useEffect(() => {
   let disposed = false;
   let checking = false;
   let ending = false;
-  let generation = 0;
-  let lastCheck = 0;
-  let verified = false;
-  let verifiedId = "";
-  let controller: AbortController | null = null;
-  let retry: number | undefined;
-  let eventTimer: number | undefined;
-  let failures = 0;
-
-  function bounded<T>(promise: PromiseLike<T>, ms = 10000): Promise<T> {
-    return new Promise((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error("Auth request timed out")), ms);
-      Promise.resolve(promise).then(
-        value => { window.clearTimeout(timer); resolve(value); },
-        error => { window.clearTimeout(timer); reject(error); }
-      );
-    });
-  }
-
-  function clearIdentity() {
-    verified = false;
-    verifiedId = "";
-    setMember(false); setRole(""); setVerifiedUserId("");
-    setDisplayName(""); setAvatarUrl(""); setProfileOpen(false);
-  }
-
-  async function endSession() {
-    if (disposed || ending) return;
-    ending = true;
-    clearIdentity();
-    setAuthError("");
-    setOauthFailure(false);
-    setAccessDenied(true);
-    setLoading(false);
-    try {
-      const { error } = await bounded(supabase.auth.signOut({ scope: "local" }));
-      if (error && !disposed) setAuthError("Не удалось завершить сессию. Обновите страницу.");
-    } catch {
-      if (!disposed) setAuthError("Не удалось завершить сессию. Обновите страницу.");
-    } finally {
-      if (!disposed) { ending = false; setSection("Главная"); }
-    }
-  }
-
-  async function checkUser(force = false) {
-    if (disposed || checking || ending) return;
-    if (!force && Date.now() - lastCheck < 10000) return;
-    window.clearTimeout(retry);
-    checking = true;
-    lastCheck = Date.now();
-    const run = generation;
-    const request = new AbortController();
-    controller = request;
-    const current = () => !disposed && generation === run && !ending;
-    const deadline = window.setTimeout(() => request.abort(), 12000);
-    try {
-      const { data: { session }, error: sessionError } =
-        await bounded(supabase.auth.getSession());
-      if (!current()) return;
-      if (sessionError) throw sessionError;
-      if (!session) {
-        clearIdentity(); setAuthError(""); setLoading(false);
-        failures = 0;
-        return;
-      }
-      if (verifiedId && verifiedId !== session.user.id) {
-        clearIdentity(); setSection("Главная");
-      }
-      const [profileResult, membership] = await bounded(Promise.all([
-        supabase.from("profiles").select("username, full_name, role, is_blocked")
-          .eq("id", session.user.id).abortSignal(request.signal).maybeSingle(),
-        supabase.rpc("is_regiment_member").abortSignal(request.signal)
-      ]), 12000);
-      if (!current()) return;
-      const { data: profile, error: profileError } = profileResult;
-      if (profileError?.code === "42501" ||
-          (!profileError && (!profile || profile.is_blocked || !["admin", "officer", "instructor"].includes(profile.role)))) {
-        await endSession(); return;
-      }
-      if (profileError) throw profileError;
-      if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
-      if (!membership.data || !profile) { await endSession(); return; }
-      const firstVerification = !verified;
-      verified = true;
-      verifiedId = session.user.id;
-      failures = 0;
-      setVerifiedUserId(session.user.id);
-      if (firstVerification) setDisplayName(profile.full_name?.trim() || "Новый пользователь");
-      setMember(true); setRole(profile.role);
-      setAccessDenied(false); setOauthFailure(false); setAuthError(""); setLoading(false);
-      // Optional display name must not delay access verification.
-      if (firstVerification) {
-        const nameRequest = new AbortController();
-        const nameTimer = window.setTimeout(() => nameRequest.abort(), 8000);
-        void Promise.resolve(supabase.from("personnel").select("full_name")
-          .eq("profile_id", session.user.id).abortSignal(nameRequest.signal).maybeSingle())
-          .then(({data, error}) => {
-            if (current() && verifiedId === session.user.id && !error && data?.full_name?.trim()) setDisplayName(data.full_name.trim());
-          }).catch(() => {}).finally(() => window.clearTimeout(nameTimer));
-      }
-    } catch (error) {
-      if (current()) {
-        console.warn("Portal authorization check failed", error instanceof Error ? error.name : "request error");
-        // Fail closed on an unverified connection; retain requested section for recovery.
-        clearIdentity();
-        setAuthError("Не удалось проверить полномочия. Повторная проверка выполняется автоматически.");
-        setLoading(false);
-        failures++;
-        retry = window.setTimeout(() => void checkUser(true), Math.min(30000, 3000 * 2 ** Math.min(failures - 1, 4)));
-      }
-    } finally {
-      window.clearTimeout(deadline);
-      request.abort();
-      if (controller === request) controller = null;
-      checking = false;
-    }
-  }
-
+  let authVersion = 0;
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const oauthError = query.get("portal_oauth_failed") || query.get("error") || fragment.get("error") || query.get("error_code") || fragment.get("error_code");
-  if (oauthError) {
-    setOauthFailure(true);
-    setAccessDenied(true);
-    setLoading(false);
+  const oauthFailed = query.has("portal_oauth_failed") || query.has("error") ||
+    query.has("error_code") || fragment.has("error") || fragment.has("error_code");
+  if (oauthFailed) {
+    oauthFailureMessage.current = "Не удалось выполнить вход через Google. Доступ предоставляется администратором. Проверьте выбранную почту.";
     for (const key of ["portal_oauth_failed", "error", "error_code", "error_description"]) query.delete(key);
     window.history.replaceState(window.history.state, "", window.location.pathname + (query.toString() ? `?${query}` : ""));
   }
+  let guestReason = oauthFailureMessage.current;
+  let recheckRequested = false;
+
+  function showGuest(message = "") {
+    if (disposed) return;
+    setMember(false);
+    setRole("");
+    setUsername("");
+    setDisplayName("");
+    setService({rank:"", position:"", status:""});
+    setAvatarUrl("");
+    setProfileOpen(false);
+    setSection(previous => publicSections.includes(previous) ? previous : "Главная");
+    setTrainingTarget(undefined);
+    setAuthError(message);
+    setLoading(false);
+  }
+
+  async function endSession(message: string) {
+    if (disposed || ending) return;
+    ending = true;
+    guestReason = message;
+    showGuest(message);
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch {
+      // Guest access remains available; no redirect on invalid sessions.
+    }
+  }
+
+  async function checkUser() {
+    if (disposed || checking || ending) return;
+    checking = true;
+    const version = authVersion;
+    try {
+      const { data: { session }, error: sessionError } =
+        await supabase.auth.getSession();
+      if (disposed || ending || version !== authVersion) return;
+      if (sessionError) throw sessionError;
+      if (!session) {
+        showGuest(guestReason);
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("username, full_name, role, is_blocked")
+        .eq("id", session.user.id)
+        .maybeSingle();
+      if (disposed || ending || version !== authVersion) return;
+
+      // PostgREST rejects blocked accounts before the query runs.
+      if (profileError?.code === "42501" ||
+          (!profileError && (!profile || profile.is_blocked))) {
+        await endSession("Доступ к порталу ограничен.");
+        return;
+      }
+      if (profileError) throw profileError;
+      if (!profile || !["admin", "officer", "instructor"].includes(profile.role)) {
+        await endSession("Доступ к личному кабинету предоставляется только администраторам, офицерам и инструкторам.");
+        return;
+      }
+
+      const membership = await supabase.rpc("is_regiment_member");
+      if (disposed || ending || version !== authVersion) return;
+      if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
+      if (!membership.data) {
+        await endSession("Учётная запись не привязана к действующему личному составу. Обратитесь к администратору.");
+        return;
+      }
+      const { data: personnel, error: personnelError } = await supabase
+        .from("personnel")
+        .select("full_name, rank_id, position_id, status")
+        .eq("profile_id", session.user.id)
+        .maybeSingle();
+      if (disposed || ending || version !== authVersion) return;
+      const [rankResult, positionResult] = await Promise.all([
+        personnel?.rank_id != null ? supabase.from("ranks").select("name").eq("id", personnel.rank_id).maybeSingle() : Promise.resolve({data:null}),
+        personnel?.position_id != null ? supabase.from("positions").select("name").eq("id", personnel.position_id).maybeSingle() : Promise.resolve({data:null}),
+      ]);
+      if (disposed || ending || version !== authVersion) return;
+      setService({rank:rankResult.data?.name || "", position:positionResult.data?.name || "", status:personnel?.status || ""});
+      setUsername(profile.username || "");
+      setDisplayName((!personnelError && personnel?.full_name?.trim()) || profile.full_name?.trim() || "Новый пользователь");
+      setMember(true);
+      setGuestKmbOpen(false);
+      setRole(profile.role);
+      guestReason = "";
+      oauthFailureMessage.current = "";
+      setAuthError("");
+      setLoading(false);
+    } catch {
+      if (!disposed && !ending && version === authVersion) {
+        showGuest("Не удалось проверить учётную запись. Публичный доступ доступен; проверка повторится автоматически.");
+      }
+    } finally {
+      checking = false;
+      if (recheckRequested && !disposed && !ending) {
+        recheckRequested = false;
+        window.setTimeout(() => { if (!disposed) void checkUser(); }, 0);
+      }
+    }
+  }
+
   void checkUser();
-  const interval = window.setInterval(() => {
-    if (document.visibilityState === "visible") void checkUser();
-  }, 30000);
+  const interval = window.setInterval(() => void checkUser(), 30000);
   const onVisible = () => {
     if (document.visibilityState === "visible") void checkUser();
   };
   const onFocus = () => void checkUser();
-  const onOnline = () => void checkUser(true);
-  window.addEventListener("online", onOnline);
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onFocus);
 
   const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
-      generation++;
-      controller?.abort();
-      window.clearTimeout(retry);
-      window.clearTimeout(eventTimer);
-      clearIdentity();
-      ending = false;
-      setAuthError("");
-      setAvatarUrl("");
-      setLoading(false);
-      setSection("Главная");
-    } else if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
-      window.clearTimeout(eventTimer);
-      eventTimer = window.setTimeout(() => void checkUser(!verified), 0);
+      ending = true;
+      authVersion++;
+      showGuest(guestReason);
+    } else if (event === "SIGNED_IN") {
+      if (ending) {
+        ending = false;
+        authVersion++;
+        guestReason = "";
+        if (checking) recheckRequested = true;
+      }
+      if (!checking) window.setTimeout(() => { if (!disposed) void checkUser(); }, 0);
     }
   });
 
   return () => {
     disposed = true;
-    controller?.abort();
-    window.clearTimeout(retry);
-    window.clearTimeout(eventTimer);
-    window.removeEventListener("online", onOnline);
     window.clearInterval(interval);
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onFocus);
     subscription.unsubscribe();
   };
-}, [router]);
-
-
-
+}, []);
 
 async function logout() {
   const { error } = await supabase.auth.signOut();
@@ -278,7 +239,7 @@ async function logout() {
     return;
   }
 
-  setSection("Главная");
+  window.location.replace("/");
 }
 
 const roleNames: Record<string, string> = {
@@ -288,17 +249,16 @@ const roleNames: Record<string, string> = {
   soldier: "Военнослужащий",
 };
 
-if (loading) {
-  return (
-    <div className="loading-screen portal-auth-loading">
-      <img src="/images/emblem.png" alt="Герб СССР" />
-      <h2>101-й гвардейский МСП</h2>
-      <div className="portal-progress" aria-hidden="true" />
-      <p role="status">Загрузка профиля и проверка полномочий…</p>
-    </div>
-  );
-}
+const authenticated = !loading && !!role && !authError;
+const internal = authenticated && member;
+const guest = !loading && !authenticated;
 
+function openGuestKmb() {
+  if (!guest) return;
+  setGuestKmbOpen(true);
+  setRevision(n => n + 1);
+  window.scrollTo(0, 0);
+}
 
 
   return (
@@ -307,7 +267,7 @@ if (loading) {
       <aside className="sidebar">
         <div className="brand">
           <div className="emblem">
-  <img src="/emblem.png" alt="Эмблема полка" />
+  <img src="/emblem.png?v=2" alt="Эмблема полка" />
 </div>
           <h2>101-й МСП</h2>
           <span>ВООРУЖЁННЫЕ СИЛЫ СССР</span>
@@ -323,7 +283,7 @@ if (loading) {
               onClick={() => setActive(section.name)}
             >
               <SnowCap />
-              <span>{section.icon}</span>
+              <span><PortalIcon name={section.icon}/></span>
               {section.name}
             </button>
           ))}
@@ -341,8 +301,8 @@ if (loading) {
           <span>101-й МСП / {active}</span>
           
 <div style={{display:"flex",alignItems:"center",gap:12}}>
-{member && <NotificationBell onNavigate={setActive} />}
-{member ? (
+{authenticated ? <>
+<NotificationBell onNavigate={setActive} />
 <div className={styles.menuWrap}>
   <button type="button" className={styles.menuButton} aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)} onKeyDown={e => { if(e.key === "Escape") setProfileOpen(false); }}>
     <span className="user-avatar">{avatarUrl ? <img className={styles.avatarImage} src={avatarUrl} alt=""/> : displayName.charAt(0).toUpperCase()}</span>
@@ -350,86 +310,78 @@ if (loading) {
     <span aria-hidden="true">⌄</span>
   </button>
   {profileOpen && <div className={styles.menu}>
+    <button onClick={() => {setActive("Личный кабинет"); setProfileOpen(false);}}>Личный кабинет</button>
     <button onClick={() => {setProfileOpen(false); void logout();}}>Выйти из системы</button>
   </div>}
 </div>
-) : <button className="primary-button" onClick={() => router.push("/login")}>Войти</button>}
+</> : <Link className="primary-button" href="/login" prefetch={false}>Войти</Link>}
+
 </div>
         </header>
-
         {authError && <p className="portal-auth-notice" role="status">{authError}</p>}
-        {accessDenied && (
-          <div className="access-denied-overlay" onKeyDown={e => {
-            if (e.key === "Escape") setAccessDenied(false);
-            if (e.key === "Tab") { e.preventDefault(); denialButton.current?.focus(); }
-          }}>
-            <section className="access-denied-modal" role="alertdialog" aria-modal="true" aria-labelledby="access-denied-title" aria-describedby="access-denied-description">
-              <div className="access-denied-icon" aria-hidden="true">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 8v5m0 4h.01"/></svg>
-              </div>
-              <div className="access-denied-eyebrow">СИСТЕМА КОНТРОЛЯ ДОСТУПА</div>
-              <h2 id="access-denied-title">{oauthFailure ? "Авторизация не выполнена" : "Доступ ограничен"}</h2>
-              <p id="access-denied-description">{oauthFailure ? "Не удалось завершить вход через Google. Возможно, вашей учётной записи не предоставлен доступ либо произошла ошибка авторизации." : "Ваша учётная запись не имеет необходимых полномочий для доступа к закрытой части информационного портала."}</p>
-              <p className="access-denied-help">Авторизация доступна исключительно уполномоченным лицам. Для получения доступа обратитесь к командованию или администрации портала.</p>
-              <button ref={denialButton} type="button" className="primary-button" onClick={() => { setAccessDenied(false); setSection("Главная"); }}>Вернуться на главную</button>
-              <small>101-й гвардейский мотострелковый полк</small>
-            </section>
-          </div>
-        )}
-        <div className="portal-section portal-enter" key={`${active}:${revision}`} onChangeCapture={e => {
-          const el = e.target;
-          if (el instanceof HTMLInputElement && !["search", "button", "submit", "reset"].includes(el.type) || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) edited.current = true;
-        }}>
-        {active === "Главная" ? (
+
+        <div className="portal-section portal-enter" key={`${active}:${revision}`}>
+        {active === "Главная" && guest && guestKmbOpen ? (
           <div className="content">
-            <section className="hero">
-              <div className="eyebrow">
-                ИНФОРМАЦИОННАЯ СИСТЕМА ПОЛКА
-              </div>
-
-              <h1>101-й мотострелковый полк</h1>
-
-              <p>
-                Единый портал управления личным составом,
-                учебной подготовкой и служебной документацией.
-              </p>
-
-              <button
-                className="primary-button"
-                onClick={() => setActive("Учебная часть")}
-              >
-                Перейти в учебную часть →
-              </button>
-            </section>
-
-            <h2 className="section-title">Быстрый доступ</h2>
-
-            <div className="modules">
-              {sections.slice(1).filter(section => allowed(section.name)).map((section) => (
-                <button
-                  className="panel module"
-                  key={section.name}
-                  onClick={() => setActive(section.name)}
-                >
-                  <span className="module-icon">
-                    {section.icon}
-                  </span>
-                  <h3>{section.name}</h3>
-                  <p>Открыть раздел →</p>
-                </button>
-              ))}
-            </div>
+            <button type="button" className="training-back" onClick={() => setActive("Главная")}>
+              ← Вернуться на главную
+            </button>
+            <PublicKmbApplication />
           </div>
-        ) : active === "Уведомления" ? (
+        ) : active === "Главная" && authenticated && !member ? (
+          <div className="content">
+            <section className="hero membership-wait" aria-labelledby="membership-title">
+              <div className="membership-symbol" aria-hidden="true">◷</div>
+              <div className="eyebrow">ИНФОРМАЦИОННАЯ СИСТЕМА ПОЛКА</div>
+              <h1 id="membership-title">Ожидание привязки аккаунта</h1>
+              <p>{displayName}, ваша учётная запись зарегистрирована. Для получения доступа к внутренним разделам обратитесь к администрации полка. Если ваша служба прекращена, доступ также ограничен.</p>
+              <dl className="membership-details">
+                <div><dt>Статус доступа</dt><dd>Ограничен</dd></div>
+                <div><dt>Системная роль</dt><dd>{roleNames[role] || role}</dd></div>
+              </dl>
+              <button type="button" className="primary-button" onClick={() => window.location.reload()}>Обновить статус доступа</button>
+              <p className="membership-note">Статус автоматически проверяется каждые 30 секунд.</p>
+            </section>
+          </div>
+        ) : active === "Главная" ? (
+          <div className="content">
+            {loading ? <SectionLoading /> : <div className={homeStyles.dashboard}>
+              <section className={`${homeStyles.banner} ${internal ? homeStyles.staff : homeStyles.guest}`}>
+                <div className={homeStyles.bannerCopy}>
+                  <div className={homeStyles.kicker}>{internal ? "СЛУЖЕБНОЕ ПРОСТРАНСТВО" : "40-Я ОБЩЕВОЙСКОВАЯ АРМИЯ"}</div>
+                  <h1>{internal ? "Электронный штаб" : "101-й мотострелковый полк"}</h1>
+                  {internal ? <><p className={homeStyles.subtitle}>101-й мотострелковый полк</p><div className={homeStyles.identity}><h2>{service.rank ? `Здравия желаю, товарищ ${service.rank.toLocaleLowerCase("ru-RU")}!` : "Здравия желаю!"}</h2><strong>{displayName}</strong><p>{[service.rank, service.position].filter(Boolean).join(" · ") || roleNames[role]}</p>{service.status && <span className={service.status === "На службе" ? homeStyles.onDuty : homeStyles.otherStatus}>{service.status}</span>}</div></> : <><p className={homeStyles.subtitle}>Афганистан · 1987</p><p className={homeStyles.motto}>Верность долгу. Честь. Дисциплина.</p></>}
+                </div>
+                <div className={homeStyles.insignia}><img src="/emblem.png" alt="Эмблема 101-го МСП" /></div>
+              </section>
+              {guest && <section className={homeStyles.recruit}><PortalIcon name="school" size={36}/><h2>Заявки на прохождение КМБ</h2><p>Первый шаг на пути к службе в составе полка.</p><button type="button" className="primary-button" onClick={openGuestKmb}>Подать заявку на КМБ →</button></section>}
+              <h2 className="section-title">{internal ? "Рабочее пространство" : "Быстрый доступ"}</h2>
+              <div className={homeStyles.tiles}>
+                {sections.slice(1).filter(section => allowed(section.name) && section.name !== "Управление").map(section => <button type="button" className={homeStyles.tile} key={section.name} onClick={() => setActive(section.name)}><PortalIcon name={section.icon} size={32}/><strong>{section.name}</strong><span>Открыть раздел →</span></button>)}
+                {internal && allowed("Управление") && <button type="button" className={homeStyles.tile} onClick={() => setActive("Управление", undefined, "structure")}><PortalIcon name="network" size={32}/><strong>ОШС</strong><span>Структура полка →</span></button>}
+              </div>
+              {internal && <><h2 className="section-title">Быстрые действия</h2><div className={homeStyles.actions}>
+                {["admin","officer"].includes(role) && <button onClick={() => setActive("Личный состав", undefined, "create")}><PortalIcon name="users"/>Добавить военнослужащего<span>›</span></button>}
+                <button onClick={() => setActive("Учебная часть", {tab:"applications"})}><PortalIcon name="file"/>Рассмотреть заявки на КМБ<span>›</span></button>
+                <button onClick={() => setActive("Учебная часть", {tab:"sessions"})}><PortalIcon name="school"/>Проведение КМБ<span>›</span></button>
+                {allowed("Управление") && <button onClick={() => setActive("Управление")}><PortalIcon name="shield"/>Управление порталом<span>›</span></button>}
+              </div></>}
+            </div>}
+          </div>
+        ) : !internal && publicSections.includes(active) ? (
+  <PublicSections key={active} section={active} role={authenticated ? role : ""} />
+) : active === "Уведомления" && authenticated ? (
   <NotificationCenter onNavigate={setActive} />
-) : active === "Личный состав" ? (
-  <Personnel key={role} role={role} />
-) : active === "Учебная часть" ? (
-  <Training key={role} role={role} />
-) : active === "Документооборот" ? (
+) : active === "Личный кабинет" && authenticated ? (
+  <UserProfile member={member} role={role} username={displayName} roleName={roleNames[role] || role} avatarUrl={avatarUrl} onAvatarChange={setAvatarUrl} />
+) : active === "Личный состав" && internal ? (
+  <Personnel key={role} role={role} initialCreate={personnelCreate} />
+) : active === "Учебная часть" && internal ? (
+  <Training key={role} role={role} initialTarget={trainingTarget} />
+) : active === "Документооборот" && internal ? (
   <Documents key={role} role={role} />
-) : active === "Управление" ? (
-  <Management key={role} role={role} />
+) : active === "Управление" && internal && ["admin","officer"].includes(role) ? (
+  <Management key={role} role={role} initialTarget={managementTarget} />
 ) : (
 
   <div className="content">
