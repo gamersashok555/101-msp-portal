@@ -1,4 +1,5 @@
 "use client";
+import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase as signedInSupabase } from "../lib/supabase";
 import { publicSupabase } from "../lib/publicSupabase";
@@ -87,7 +88,7 @@ function formatFileSize(size: number | null) {
     }
     return `${(size / (1024 * 1024)).toFixed(1)} МБ`;
 }
-export default function TrainingMaterials({
+function EnabledTrainingMaterials({
     role, subjectOnly
 }: {
     role: string;
@@ -742,4 +743,7 @@ export default function TrainingMaterials({
             )}
         </div>
     );
+}
+export default function TrainingMaterials(props: Parameters<typeof EnabledTrainingMaterials>[0]) {
+  return KMB_ENABLED ? <EnabledTrainingMaterials {...props} /> : null;
 }

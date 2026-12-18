@@ -1,5 +1,6 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState } from "react";
 import TrainingLessonDetails from "./TrainingLessonDetails";
 import { supabase } from "@/lib/supabase";
@@ -22,7 +23,7 @@ type Details = {
 
 type Props = { instructorId: string; role: string; onBack: () => void };
 
-export default function InstructorCard({ instructorId, role, onBack }: Props) {
+function EnabledInstructorCard({ instructorId, role, onBack }: Props) {
   const [data, setData] = useState<Details | null>(null);
   const [overview, setOverview] = useState<StaffOverview|null>(null);
   const [overviewError,setOverviewError] = useState("");
@@ -160,4 +161,8 @@ export default function InstructorCard({ instructorId, role, onBack }: Props) {
     </>}
     {selectedLesson && <TrainingLessonDetails lessonId={selectedLesson} role={role} onClose={() => setSelectedLesson(null)} onChanged={message => { setWarning(message || ""); setReload(v => v + 1); }} />}
   </div>;
+}
+
+export default function InstructorCard(props: Parameters<typeof EnabledInstructorCard>[0]) {
+  return KMB_ENABLED ? <EnabledInstructorCard {...props} /> : null;
 }

@@ -1,6 +1,7 @@
 
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import CadetCard from "./CadetCard";
@@ -35,7 +36,7 @@ const statuses = [
   "Отчислен",
 ];
 
-export default function Cadets({ role }: { role: string }) {
+function EnabledCadets({ role }: { role: string }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [selectedCadet, setSelectedCadet] = useState<Enrollment | null>(null);
@@ -343,4 +344,8 @@ if (selectedCadet) {
       )}
     </div>
   );
+}
+
+export default function Cadets(props: Parameters<typeof EnabledCadets>[0]) {
+  return KMB_ENABLED ? <EnabledCadets {...props} /> : null;
 }

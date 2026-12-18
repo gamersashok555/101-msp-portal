@@ -1,5 +1,6 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -41,7 +42,7 @@ type OrderGraduation = {
   enrollment_id: string;
 };
 
-export default function Graduation() {
+function EnabledGraduation() {
   const [personnel, setPersonnel] = useState<Person[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -657,4 +658,7 @@ export default function Graduation() {
 
     </div>
   );
+}
+export default function Graduation() {
+  return KMB_ENABLED ? <EnabledGraduation /> : null;
 }

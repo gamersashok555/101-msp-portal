@@ -1,4 +1,5 @@
 "use client";
+import { KMB_ENABLED } from "@/lib/features";
 import { useState, type FormEvent } from "react";
 import Turnstile from "@/app/login/Turnstile";
 import { Badge, Feedback, Field } from "./Common";
@@ -26,7 +27,7 @@ async function request<T>(body:Record<string,string>):Promise<T> {
     throw e instanceof Error?e:new Error("Не удалось подключиться к серверу.");
   }finally{clearTimeout(timer);}
 }
-export default function PublicKmbApplication() {
+function EnabledPublicKmbApplication() {
   const [mode,setMode]=useState<"submit"|"track">("submit");
   const [lastName,setLastName]=useState(""),[firstName,setFirstName]=useState(""),[patronymic,setPatronymic]=useState("");
   const [discord,setDiscord]=useState(""),[steamId64,setSteamId64]=useState(""),[additionalInfo,setAdditionalInfo]=useState("");
@@ -96,4 +97,8 @@ export default function PublicKmbApplication() {
       {status.application_status==="approved"&&status.cadet_status!=="passed"&&!status.responsible_discord&&<p className={s.muted}>Контакт ответственного временно недоступен. Обратитесь в учебную часть.</p>}
     </div>}
   </div>;
+}
+
+export default function PublicKmbApplication() {
+  return KMB_ENABLED ? <EnabledPublicKmbApplication /> : null;
 }

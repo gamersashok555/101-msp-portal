@@ -1,0 +1,20 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = process.cwd();
+const read = p => fs.readFileSync(path.join(root,p),'utf8');
+const pagePath='app/page.tsx', trainingPath='components/Training.tsx', cssPath='app/globals.css';
+let page=read(pagePath), training=read(trainingPath), css=read(cssPath);
+const original={page,training,css};
+training=training.replace(/^import\s+TrainingJournal\s+from\s+[^\n]+\n/gm,'').replace(/\s*\{\s*icon:\s*"[^"\n]*",\s*name:\s*"Журнал занятий",\s*description:\s*"[^"\n]*",?\s*\},/g,'').replace(/\)\s*:\s*active\s*===\s*"Журнал занятий"\s*\?\s*\(\s*<TrainingJournal[^>]*\/>/g,'');
+if(training.includes('Журнал занятий') || training.includes('TrainingJournal')) throw Error('Training.tsx: unexpected journal structure; no changes written.');
+if(!page.includes('import NewYearTheme')) page=page.replace(/(import[^\n]+\n)/, '$1import NewYearTheme, { SnowCap } from "@/components/NewYearTheme";\n');
+if(!page.includes('<NewYearTheme')) page=page.replace(/(<div\s+className="portal"\s*>)/,'$1\n      <NewYearTheme />');
+if(!page.includes('<SnowCap')) page=page.replace(/(<span>\{section\.icon\}<\/span>)/,'<SnowCap />\n              $1');
+if(!page.includes('<NewYearTheme') || !page.includes('<SnowCap') || !page.includes('import NewYearTheme')) throw Error('page.tsx: portal layout differs; no changes written.');
+const marker='/* Winter restoration 2026 */';
+if(!css.includes(marker)) css+='\n'+marker+'\n.portal-snowfall { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 90; }\n.sidebar nav > .nav { position: relative; margin-bottom: 12px; overflow: visible; }\n.portal-snowcap { position: absolute; top: -9px; left: 3px; width: calc(100% - 6px); height: 17px; color: #edf5fa; filter: drop-shadow(0 2px 1px #8da7b7aa) drop-shadow(0 3px 3px #0005); z-index: 1; pointer-events: auto; }\n@media print { .portal-snowfall, .portal-snowcap { display: none !important; } }\n';
+const backup=path.join(root,'.winter-backup-'+Date.now());
+for(const p of [pagePath,trainingPath,cssPath,'components/NewYearTheme.tsx','public/emblem.png']) {const src=path.join(root,p);if(fs.existsSync(src)){const dst=path.join(backup,p);fs.mkdirSync(path.dirname(dst),{recursive:true});fs.copyFileSync(src,dst);}}
+for(const [p,s] of [[pagePath,page],[trainingPath,training],[cssPath,css]]) fs.writeFileSync(path.join(root,p),s);
+for(const p of ['components/NewYearTheme.tsx','public/emblem.png']) fs.copyFileSync(path.join(__dirname,p),path.join(root,p));
+console.log('Update applied. Backup: '+backup);

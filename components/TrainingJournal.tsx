@@ -1,6 +1,7 @@
 
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import TrainingLessonForm from "./TrainingLessonForm";
@@ -38,7 +39,7 @@ type Props = {
     role: string;
 };
 
-export default function TrainingJournal({ role }: Props) {
+function EnabledTrainingJournal({ role }: Props) {
     const [lessons, setLessons] = useState<Lesson[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -485,4 +486,8 @@ export default function TrainingJournal({ role }: Props) {
 
         </div>
     );
+}
+
+export default function TrainingJournal(props: Parameters<typeof EnabledTrainingJournal>[0]) {
+  return KMB_ENABLED ? <EnabledTrainingJournal {...props} /> : null;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import AdminRecordDelete from "@/components/AdminRecordDelete";
 
 import { useEffect, useState } from "react";
@@ -457,6 +458,10 @@ function PublicAttestation() {
   </div>;
 }
 
-export default function Attestation({ role }: { role?: string }) {
+function EnabledAttestation({ role }: { role?: string }) {
   return role && ["admin", "officer", "instructor"].includes(role) ? <StaffAttestation /> : <PublicAttestation />;
+}
+
+export default function Attestation(props: Parameters<typeof EnabledAttestation>[0]) {
+  return KMB_ENABLED ? <EnabledAttestation {...props} /> : null;
 }

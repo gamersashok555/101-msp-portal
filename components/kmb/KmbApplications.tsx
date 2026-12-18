@@ -1,12 +1,13 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import AdminRecordDelete from "@/components/AdminRecordDelete";
 import { useState } from "react";
 import { actualTime, applicationLabels, cadetLabels, errorText, kmbRpc, staffRole, type Application } from "@/lib/kmb";
 import { Badge, ContactEditor, Empty, Feedback, Field, Modal, ResponsibleSelect, useHighlighted, useRecords, useResponsibles } from "./Common";
 import s from "./Kmb.module.css";
 
-export default function KmbApplications({role,targetId,onCadet}:{role:string;targetId?:string;onCadet:(id:string)=>void}) {
+function EnabledKmbApplications({role,targetId,onCadet}:{role:string;targetId?:string;onCadet:(id:string)=>void}) {
   const canReview=staffRole(role);
   const [status,setStatus]=useState<string|null>(targetId?null:"pending"),[search,setSearch]=useState("");
   const records=useRecords<Application>("kmb_list_applications",status);
@@ -40,4 +41,8 @@ export default function KmbApplications({role,targetId,onCadet}:{role:string;tar
       <Feedback error={error}/><button type="submit" className={decision==="approve"?s.primary:s.danger} disabled={busy||(decision==="approve"?(role==="officer"?!staff.items.find(i=>i.profile_id===responsible)?.contact_configured:!self?.contact_configured):!reason.trim())}>{busy?"Сохранение…":decision==="approve"?"Подтвердить принятие":"Отклонить заявку"}</button></form>
     </Modal>}
   </div>;
+}
+
+export default function KmbApplications(props: Parameters<typeof EnabledKmbApplications>[0]) {
+  return KMB_ENABLED ? <EnabledKmbApplications {...props} /> : null;
 }

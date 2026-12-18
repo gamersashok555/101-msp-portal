@@ -1,12 +1,13 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import AdminRecordDelete from "@/components/AdminRecordDelete";
 import { useState } from "react";
 import { activePersonnel, actualTime, cadetLabels, displayDate, errorText, kmbRpc, staffRole, type Cadet, type Person } from "@/lib/kmb";
 import { Badge, Empty, Feedback, Field, Modal, ResponsibleSelect, useHighlighted, useRecords, useResponsibles } from "./Common";
 import s from "./Kmb.module.css";
 
-export default function KmbCadets({role,targetId}:{role:string;targetId?:string}) {
+function EnabledKmbCadets({role,targetId}:{role:string;targetId?:string}) {
   const [status,setStatus]=useState<string|null>(null),[search,setSearch]=useState("");
   const records=useRecords<Cadet>("kmb_list_cadets",status);
   const staff=useResponsibles(staffRole(role));
@@ -44,4 +45,8 @@ export default function KmbCadets({role,targetId}:{role:string;targetId?:string}
     </form></Modal>}
     {reassign&&<Modal title="Изменить ответственного" busy={busy} onClose={()=>setReassign(null)}><form className={s.form} onSubmit={saveReassign}><strong>{reassign.full_name}</strong><ResponsibleSelect items={staff.items} value={responsible} onChange={setResponsible} requireContact={reassign.source==="application"} anyOfficer disabled={busy}/><Feedback error={error}/><button type="submit" className={s.primary} disabled={busy||!responsible}>Сохранить</button></form></Modal>}
   </div>;
+}
+
+export default function KmbCadets(props: Parameters<typeof EnabledKmbCadets>[0]) {
+  return KMB_ENABLED ? <EnabledKmbCadets {...props} /> : null;
 }

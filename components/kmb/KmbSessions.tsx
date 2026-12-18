@@ -1,5 +1,6 @@
 "use client";
 
+import { KMB_ENABLED } from "@/lib/features";
 import AdminRecordDelete from "@/components/AdminRecordDelete";
 import { useState } from "react";
 import { allCadets, displayDate, errorText, gameSchedule, kmbRpc, scheduledTimestamp, staffRole, type Cadet, type Session } from "@/lib/kmb";
@@ -7,7 +8,7 @@ import { Badge, CadetChecklist, Empty, Feedback, Field, Modal, useRecords } from
 import SessionDetail from "./SessionDetail";
 import s from "./Kmb.module.css";
 
-export default function KmbSessions({role,targetId,onDirty}:{role:string;targetId?:string;onDirty?:(value:boolean)=>void}) {
+function EnabledKmbSessions({role,targetId,onDirty}:{role:string;targetId?:string;onDirty?:(value:boolean)=>void}) {
   const [selectedId,setSelectedId]=useState<string|null>(targetId||null);
   const [cancelledIds,setCancelledIds]=useState<Set<string>>(()=>new Set());
   const [status,setStatus]=useState<"planned"|"active"|"completed">("planned"),[search,setSearch]=useState("");
@@ -46,4 +47,8 @@ export default function KmbSessions({role,targetId,onDirty}:{role:string;targetI
       <Feedback error={error}/><button className={s.primary} type="submit" disabled={busy||!date||!time}>{busy?"Создание…":"Создать проведение"}</button>
     </form></Modal>}
   </div>;
+}
+
+export default function KmbSessions(props: Parameters<typeof EnabledKmbSessions>[0]) {
+  return KMB_ENABLED ? <EnabledKmbSessions {...props} /> : null;
 }

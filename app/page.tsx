@@ -11,6 +11,7 @@ import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 
 import type { KmbTarget } from "@/lib/kmb";
+import { KMB_ENABLED } from "@/lib/features";
 import styles from "./profile.module.css";
 import homeStyles from "./home-dashboard.module.css";
 
@@ -51,7 +52,7 @@ export default function Home() {
     setManagementTarget(section === "Управление" && shortcut === "structure" ? "structure" : undefined);
     setPersonnelCreate(section === "Личный состав" && shortcut === "create");
     setGuestKmbOpen(false);
-    setTrainingTarget(section === "Учебная часть" ? target : undefined);
+    setTrainingTarget(KMB_ENABLED && section === "Учебная часть" ? target : undefined);
     setSection(section);
     setRevision(n => n + 1);
   }
@@ -254,7 +255,7 @@ const internal = authenticated && member;
 const guest = !loading && !authenticated;
 
 function openGuestKmb() {
-  if (!guest) return;
+  if (!KMB_ENABLED || !guest) return;
   setGuestKmbOpen(true);
   setRevision(n => n + 1);
   window.scrollTo(0, 0);
@@ -321,7 +322,7 @@ function openGuestKmb() {
         {authError && <p className="portal-auth-notice" role="status">{authError}</p>}
 
         <div className="portal-section portal-enter" key={`${active}:${revision}`}>
-        {active === "Главная" && guest && guestKmbOpen ? (
+        {KMB_ENABLED && active === "Главная" && guest && guestKmbOpen ? (
           <div className="content">
             <button type="button" className="training-back" onClick={() => setActive("Главная")}>
               ← Вернуться на главную
@@ -354,16 +355,16 @@ function openGuestKmb() {
                 </div>
                 <div className={homeStyles.insignia}><img src="/emblem.png" alt="Эмблема 101-го МСП" /></div>
               </section>
-              {guest && <section className={homeStyles.recruit}><PortalIcon name="school" size={36}/><h2>Заявки на прохождение КМБ</h2><p>Первый шаг на пути к службе в составе полка.</p><button type="button" className="primary-button" onClick={openGuestKmb}>Подать заявку на КМБ →</button></section>}
+              {KMB_ENABLED && guest && <section className={homeStyles.recruit}><PortalIcon name="school" size={36}/><h2>Заявки на прохождение КМБ</h2><p>Первый шаг на пути к службе в составе полка.</p><button type="button" className="primary-button" onClick={openGuestKmb}>Подать заявку на КМБ →</button></section>}
               <h2 className="section-title">{internal ? "Рабочее пространство" : "Быстрый доступ"}</h2>
               <div className={homeStyles.tiles}>
                 {sections.slice(1).filter(section => allowed(section.name) && section.name !== "Управление").map(section => <button type="button" className={homeStyles.tile} key={section.name} onClick={() => setActive(section.name)}><PortalIcon name={section.icon} size={32}/><strong>{section.name}</strong><span>Открыть раздел →</span></button>)}
                 {internal && allowed("Управление") && <button type="button" className={homeStyles.tile} onClick={() => setActive("Управление", undefined, "structure")}><PortalIcon name="network" size={32}/><strong>ОШС</strong><span>Структура полка →</span></button>}
               </div>
-              {internal && <><h2 className="section-title">Быстрые действия</h2><div className={homeStyles.actions}>
+              {internal && (KMB_ENABLED || ["admin","officer"].includes(role)) && <><h2 className="section-title">Быстрые действия</h2><div className={homeStyles.actions}>
                 {["admin","officer"].includes(role) && <button onClick={() => setActive("Личный состав", undefined, "create")}><PortalIcon name="users"/>Добавить военнослужащего<span>›</span></button>}
-                <button onClick={() => setActive("Учебная часть", {tab:"applications"})}><PortalIcon name="file"/>Рассмотреть заявки на КМБ<span>›</span></button>
-                <button onClick={() => setActive("Учебная часть", {tab:"sessions"})}><PortalIcon name="school"/>Проведение КМБ<span>›</span></button>
+                {KMB_ENABLED && <><button onClick={() => setActive("Учебная часть", {tab:"applications"})}><PortalIcon name="file"/>Рассмотреть заявки на КМБ<span>›</span></button>
+                <button onClick={() => setActive("Учебная часть", {tab:"sessions"})}><PortalIcon name="school"/>Проведение КМБ<span>›</span></button></>}
                 {allowed("Управление") && <button onClick={() => setActive("Управление")}><PortalIcon name="shield"/>Управление порталом<span>›</span></button>}
               </div></>}
             </div>}

@@ -1,8 +1,10 @@
 import { supabase } from "./supabase";
+import { KMB_ENABLED } from "./features";
 
 export type KmbTab = "applications" | "cadets" | "sessions";
 export type KmbTarget = { tab: KmbTab; id?: string };
 export function kmbNoticeTarget(n: { entity_type?: string | null; entity_id?: string | null }): KmbTarget | undefined {
+  if (!KMB_ENABLED) return undefined;
   const tabs: Record<string, KmbTab> = { kmb_application: "applications", kmb_cadet: "cadets", kmb_session: "sessions" };
   const tab = tabs[n.entity_type || ""];
   return tab ? { tab, id: n.entity_id || undefined } : undefined;
@@ -46,6 +48,7 @@ export function errorText(error: unknown): string {
   return message || "Не удалось выполнить запрос. Проверьте подключение и обновите данные.";
 }
 export async function kmbRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!KMB_ENABLED) throw new Error("Not found");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
   try {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
+import { KMB_ENABLED, isKmbDataCategory } from "@/lib/features";
 import "./category-deletion.css";
 
 type Check = { success: boolean; category: string; total_count: number; can_restore: boolean; tables: Record<string, { total_count: number; existing_conflicts: number; duplicate_ids: number; invalid_ids: number }> };
@@ -30,13 +31,14 @@ export default function CategoryRestore({ role }: { role: string }) {
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Некорректный JSON.");
       if (parsed.format_version !== (parsed.category === "personnel" ? "2.0" : "1.0")) throw new Error("Неподдерживаемая версия резервной копии.");
       if (parsed.category === "personnel" && (!parsed.preserved_links || !Number.isSafeInteger(parsed.preserved_links_count))) throw new Error("Отсутствуют сведения о привязках.");
+      if (!KMB_ENABLED && isKmbDataCategory(parsed.category)) throw new Error("Категория резервной копии недоступна.");
       setBackup(parsed); setFilename(file.name);
     } catch (e) { setError(e instanceof Error ? e.message : "Не удалось прочитать файл."); }
     finally { setBusy(false); }
   }
 
   async function inspect() {
-    if (!backup || busy || role !== "admin") return;
+    if (!backup || busy || role !== "admin" || (!KMB_ENABLED && isKmbDataCategory(backup.category))) return;
     setBusy(true); setError(""); setCheck(null); setConfirmation(""); setAccepted(false);
     try {
       const { data, error } = await supabase.rpc("admin_check_category_restore", { p_backup: backup });
@@ -48,7 +50,7 @@ export default function CategoryRestore({ role }: { role: string }) {
   }
 
   async function restore() {
-    if (!canRestore || !backup || !check) return;
+    if (!canRestore || !backup || !check || (!KMB_ENABLED && isKmbDataCategory(backup.category))) return;
     setBusy(true); setError("");
     try {
       const { data, error } = await supabase.rpc("admin_restore_category_data", { p_backup: backup, p_reason: reason.trim(), p_confirmation: confirmation });

@@ -1,4 +1,5 @@
 import "server-only";
+import { KMB_ENABLED } from "@/lib/features";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
@@ -92,7 +93,24 @@ async function verifyCaptcha(config: Config, token: string, hostname: string, mo
   } catch { return false; }
 }
 
+// Preserve the POST-only API contract when enabled; otherwise return 404 for
+// all standard methods, without reading Turnstile or Supabase configuration.
+function unavailableMethod() {
+  return KMB_ENABLED
+    ? fail(405, "method_not_allowed", "Method not allowed", { Allow: "POST, OPTIONS" })
+    : fail(404, "not_found", "Not found");
+}
+export async function GET() { return unavailableMethod(); }
+export async function HEAD() { return new Response(null, {status: KMB_ENABLED ? 405 : 404, headers}); }
+export async function PUT() { return unavailableMethod(); }
+export async function PATCH() { return unavailableMethod(); }
+export async function DELETE() { return unavailableMethod(); }
+export async function OPTIONS() {
+  return KMB_ENABLED ? new Response(null,{status:204,headers:{...headers,Allow:"POST, OPTIONS"}}) : unavailableMethod();
+}
+
 export async function POST(req: Request) {
+  if (!KMB_ENABLED) return fail(404, "not_found", "Not found");
   const config = getConfig();
   if (!config) {
   console.error("[KMB] Invalid configuration", {
