@@ -4,10 +4,9 @@ import {supabase} from '@/lib/supabase';
 import { kmbNoticeTarget, type KmbTarget } from '@/lib/kmb';
 import s from './NotificationBell.module.css';
 import { getPortalNotifications, markPortalNotifications, type Notice } from "@/lib/portalNotifications";
-import { KMB_ENABLED } from "@/lib/features";
-const categories:Record<string,string>={orders:'Приказы',reports:'Рапорты',...(KMB_ENABLED?{training:'Учебная часть'}:{}),documents:'Документы',account:'Учётная запись',system:'Системные'};
+const categories:Record<string,string>={orders:'Приказы',reports:'Рапорты',training:'Учебная часть',documents:'Документы',account:'Учётная запись',system:'Системные'};
 const preferenceKeys = ["orders","reports","training","documents","account","system"];
-const destinations:Record<string,string>={orders:'Документооборот',reports:'Документооборот',documents:'Документооборот',...(KMB_ENABLED?{training:'Учебная часть'}:{}),account:'Личный кабинет'};
+const destinations:Record<string,string>={orders:'Документооборот',reports:'Документооборот',documents:'Документооборот',training:'Учебная часть',account:'Личный кабинет'};
 function Preferences(){
  const defaults=()=>Object.fromEntries(Object.keys(categories).map(k=>[k,true])) as Record<string,boolean>;
  const [values,setValues]=useState<Record<string,boolean>>(defaults),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);

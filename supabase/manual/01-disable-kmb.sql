@@ -22,14 +22,14 @@ declare
   target text;
 begin
   -- Known dedicated tables/views and any kmb_* relation in the public schema.
-  -- Keep shared personnel, profiles, documents, notifications and audit intact.
+  -- Keep shared personnel, profiles, documents, training materials/subjects, notifications and audit intact.
   for obj in
     select c.oid, c.relname, c.relacl, c.relowner, c.relkind
     from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relkind in ('r','p','v','m','f')
       and (left(c.relname,4)='kmb_' or c.relname in (
         'training_enrollments','training_progress','training_lessons','training_lesson_participants',
-        'training_lesson_evidence','training_materials','training_subjects','exams',
+        'training_lesson_evidence','exams',
         'public_attestation_registry','order_graduations','order_training_enrollments'
       ))
   loop
@@ -88,7 +88,7 @@ begin
   end loop;
 
   -- Storage buckets: existing signed links may remain valid until expiry.
-  for obj in select id,public from storage.buckets where id in ('kmb-evidence','training-evidence','training-materials')
+  for obj in select id,public from storage.buckets where id in ('kmb-evidence','training-evidence')
   loop
     insert into portal_kmb_off_snapshot.restore_commands(command)
     values(format('UPDATE storage.buckets SET public=%L::boolean WHERE id=%L',obj.public,obj.id));
@@ -101,8 +101,8 @@ $$;
 -- The old policies stay intact. The policy names are unique to this freeze.
 create policy portal_kmb_off_objects on storage.objects as restrictive
 for all to anon, authenticated
-using (bucket_id not in ('kmb-evidence','training-evidence','training-materials'))
-with check (bucket_id not in ('kmb-evidence','training-evidence','training-materials'));
+using (bucket_id not in ('kmb-evidence','training-evidence'))
+with check (bucket_id not in ('kmb-evidence','training-evidence'));
 insert into portal_kmb_off_snapshot.restore_commands(command)
 values ('DROP POLICY portal_kmb_off_objects ON storage.objects');
 

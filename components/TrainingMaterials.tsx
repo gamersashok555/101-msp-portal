@@ -1,5 +1,4 @@
 "use client";
-import { KMB_ENABLED } from "@/lib/features";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase as signedInSupabase } from "../lib/supabase";
 import { publicSupabase } from "../lib/publicSupabase";
@@ -22,7 +21,7 @@ type TrainingMaterial = {
     updated_at: string;
 };
 const categories = [
-    { name: "Регламент обучения", description: "Порядок проведения КМБ." },
+    { name: "Регламент обучения", description: "Порядок организации обучения." },
     { name: "Лекционные материалы", description: "Теория учебных дисциплин." },
     { name: "Тактико-технические характеристики", description: "Справочные материалы по игровой технике." },
     { name: "Методические материалы", description: "Материалы для преподавательского состава." },
@@ -88,7 +87,7 @@ function formatFileSize(size: number | null) {
     }
     return `${(size / (1024 * 1024)).toFixed(1)} МБ`;
 }
-function EnabledTrainingMaterials({
+export default function TrainingMaterials({
     role, subjectOnly
 }: {
     role: string;
@@ -743,7 +742,4 @@ function EnabledTrainingMaterials({
             )}
         </div>
     );
-}
-export default function TrainingMaterials(props: Parameters<typeof EnabledTrainingMaterials>[0]) {
-  return KMB_ENABLED ? <EnabledTrainingMaterials {...props} /> : null;
 }

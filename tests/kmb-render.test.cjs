@@ -25,22 +25,24 @@ Module._extensions[".css"] = (module) => { module.exports = {}; };
 const component = (name) => require(path.join(root, "components", name)).default;
 const render = (name, props = {}) => renderToStaticMarkup(React.createElement(component(name), props));
 
-test("visitor sees independent instructor registry, not KMB or training material tiles", () => {
+test("visitor sees independent instructor registry and training materials, not KMB", () => {
   const html = render("PublicSections", {section:"Учебная часть", role:""});
   assert.match(html, /Инструкторский состав/);
-  assert.doesNotMatch(html, /КМБ|Реестр курсантов|Учебные материалы/);
+  assert.match(html, /Учебные материалы/);
+  assert.doesNotMatch(html, /КМБ|Реестр курсантов/);
 });
 for (const role of ["instructor", "officer", "admin"]) {
   test(role + " cannot open KMB from training or a stale notification target", () => {
     for (const tab of ["applications", "cadets", "sessions", undefined]) {
       const html = render("Training", {role, initialTarget: tab ? {tab, id:"old-id"} : undefined});
       assert.match(html, /Инструкторский состав/);
-      assert.doesNotMatch(html, /КМБ|Реестр курсантов|Учебные материалы/);
+      assert.match(html, /Учебные материалы/);
+      assert.doesNotMatch(html, /КМБ|Реестр курсантов/);
     }
   });
 }
 test("even direct mounting of disconnected KMB components does not render them", () => {
-  for (const name of ["kmb/PublicKmbApplication", "kmb/KmbApplications", "kmb/KmbCadets", "kmb/KmbSessions", "TrainingMaterials", "Cadets", "Attestation", "Graduation", "TrainingJournal", "InstructorCard"]) {
+  for (const name of ["kmb/PublicKmbApplication", "kmb/KmbApplications", "kmb/KmbCadets", "kmb/KmbSessions", "Cadets", "Attestation", "Graduation", "TrainingJournal", "InstructorCard"]) {
     assert.equal(render(name, {role:"admin"}), "", name);
   }
 });
@@ -48,5 +50,21 @@ test("admin data management still shows ordinary categories but no KMB categorie
   const html = render("CategoryDeletion", {role:"admin"});
   assert.match(html, /Личный состав/);
   assert.match(html, /Нормативные документы/);
-  assert.doesNotMatch(html, /КМБ|курсанты|курсантов|Аттестация|Учебные материалы/);
+  assert.match(html, /Учебные материалы/);
+  assert.doesNotMatch(html, /КМБ|курсанты|курсантов|Аттестация/);
+});
+
+test("training materials remain enabled for all roles with all original folders", () => {
+  for (const role of ["", "instructor", "officer", "admin"]) {
+    const html = render("TrainingMaterials", {role});
+    for (const name of ["Регламент обучения", "Лекционные материалы", "Тактико-технические характеристики", "Методические материалы", "Подготовка к аттестации", "Прочее"]) {
+      assert.ok(html.includes(name), `${role || "visitor"}: ${name}`);
+    }
+    assert.doesNotMatch(html, /Порядок проведения КМБ/);
+  }
+});
+test("database freeze does not remove grants or Storage access for materials", () => {
+  const sql = fs.readFileSync(path.join(root,"supabase/manual/01-disable-kmb.sql"),"utf8");
+  assert.doesNotMatch(sql, /'training_materials'|'training_subjects'|'training-materials'/);
+  assert.match(sql, /'kmb-evidence'/);
 });
