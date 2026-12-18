@@ -94,11 +94,30 @@ async function verifyCaptcha(config: Config, token: string, hostname: string, mo
 
 export async function POST(req: Request) {
   const config = getConfig();
-  if (!config) return unavailable();
+  if (!config) {
+  console.error("[KMB] Invalid configuration", {
+    supabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
+    serviceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
+    turnstileSecret: !!(
+      process.env.KMB_TURNSTILE_SECRET_KEY ||
+      process.env.TURNSTILE_SECRET_KEY
+    ),
+    rateSecretValid: /^[a-f0-9]{64}$/i.test(
+      process.env.KMB_RATE_LIMIT_SECRET || ""
+    ),
+    allowedHosts: !!process.env.KMB_ALLOWED_HOSTNAMES,
+    vercel: process.env.VERCEL === "1"
+  });
+
+  return unavailable();
+}
   const hostname = requestHost(req, config);
   if (!hostname) return fail(403,"origin","Запрос отклонён. Откройте портал с его официального адреса.");
   const ip = clientIp(req, config);
-  if (!ip) return unavailable();
+  if (!ip) {
+  console.error("[KMB] Failed to determine client IP");
+  return unavailable();
+}
   if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
     return fail(415,"invalid_data","Некорректный формат запроса.");
   let body: unknown;
@@ -134,7 +153,15 @@ export async function POST(req: Request) {
     });
     const result = await admin.rpc(mode==="submit"?"kmb_submit_application":"kmb_track_application",args)
       .abortSignal(AbortSignal.timeout(15_000));
-    if (result.error || !object(result.data)) return unavailable();
+    if (result.error || !object(result.data)) {
+  console.error("[KMB] RPC failed", {
+    code: result.error?.code,
+    message: result.error?.message,
+    validResponse: object(result.data)
+  });
+
+  return unavailable();
+}
     const data = result.data;
     if (data.ok !== true) {
       switch (data.error) {
@@ -166,5 +193,10 @@ export async function POST(req: Request) {
       rejection_reason:appStatus==="rejected"?text(data.rejection_reason):null,
       responsible_name:appStatus==="approved"&&cadetStatus!=="passed"?text(data.responsible_name):null,
       responsible_discord:appStatus==="approved"&&cadetStatus!=="passed"?text(data.responsible_discord):null});
-  } catch { return unavailable(); }
+  } catch (error) {
+  console.error("[KMB] Unexpected error",
+    error instanceof Error ? error.name : "UnknownError"
+  );
+  return unavailable();
+}
 }
