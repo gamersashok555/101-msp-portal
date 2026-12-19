@@ -73,3 +73,13 @@ test("database freeze does not remove grants or Storage access for materials", (
   assert.doesNotMatch(sql, /'training_materials'|'training_subjects'|'training-materials'/);
   assert.match(sql, /'kmb-evidence'/);
 });
+
+test("personnel gaming status is rendered only for staff roles", () => {
+  for (const role of ["", "visitor", "instructor", "officer", "admin"]) {
+    const html = render("Personnel", {role});
+    const staff = ["instructor", "officer", "admin"].includes(role);
+    assert.equal(html.includes("Игровой статус"), staff, role);
+    assert.equal(html.includes("На RP-сервере:"), staff, role);
+    assert.equal(html.includes("Обновить статусы"), staff, role);
+  }
+});

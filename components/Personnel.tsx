@@ -1,6 +1,7 @@
 "use client";
 
 import AdminRecordDelete from "@/components/AdminRecordDelete";
+import { SteamBadge, SteamLinkDialog, usePersonnelSteam } from "@/components/PersonnelSteam";
 
 import { useEffect, useState } from "react";
 import { supabase as signedInSupabase } from "@/lib/supabase";
@@ -59,6 +60,11 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
   const [form, setForm] = useState(emptyForm);
 
   const canManage = role === "admin" || role === "officer";
+  const showSteam = ["admin", "officer", "instructor"].includes(role);
+  const steam = usePersonnelSteam(showSteam);
+  const [steamTarget, setSteamTarget] = useState<Soldier | null>(null);
+  const onServer = personnel.filter(member => steam.records[member.id]?.status === "server").length;
+  const inGmod = personnel.filter(member => ["server", "gmod"].includes(steam.records[member.id]?.status ?? "")).length;
 
   async function loadData() {
     setLoading(true);
@@ -228,6 +234,17 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
         </select>
       </div>
 
+      {showSteam && (
+        <div className="steam-summary">
+          <div className="steam-summary-counts">
+            <span>На RP-сервере: <strong>{steam.ready ? onServer : "—"}</strong></span>
+            <span>В Garry’s Mod: <strong>{steam.ready ? inGmod : "—"}</strong></span>
+          </div>
+          <button type="button" className="personnel-edit" onClick={() => void steam.refresh()}>Обновить статусы</button>
+          {steam.warning && <p className="steam-summary-warning" role="status">{steam.warning}</p>}
+          <small>Подсчёт по подтверждённым данным Steam; обновление раз в минуту.</small>
+        </div>
+      )}
       {error && !modal && (
         <div className="login-error">{error}</div>
       )}
@@ -243,6 +260,7 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
               <th>ФИО</th>
               <th>Подразделение</th>
               <th>Статус</th>
+              {showSteam && <th>Игровой статус</th>}
               {canManage && <th>Действия</th>}
             </tr>
           </thead>
@@ -258,6 +276,7 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
                   </span>
                 </td>
 
+                {showSteam && <td><SteamBadge status={steam.ready ? steam.records[soldier.id]?.status ?? "unlinked" : steam.warning ? "unknown" : undefined}/></td>}
                 {canManage && (
                   <td>
                     <button
@@ -266,6 +285,8 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
                     >
                       Изменить
                     </button>
+                    {showSteam && <button type="button" className="personnel-edit steam-link-button" disabled={!steam.ready}
+                      onClick={() => setSteamTarget(soldier)}>{steam.records[soldier.id]?.steamId64 ? "Steam" : "Привязать Steam"}</button>}
                     <AdminRecordDelete role={role} category="personnel" id={String(soldier.id)} label={soldier.full_name} onDeleted={loadData}/>
                   </td>
                 )}
@@ -292,6 +313,11 @@ export default function Personnel({ role, initialCreate = false }: { role: strin
 
       </div>; })}
 
+      {showSteam && canManage && steamTarget && (
+        <SteamLinkDialog key={steamTarget.id} personnelId={steamTarget.id} name={steamTarget.full_name}
+          steamId64={steam.records[steamTarget.id]?.steamId64} onClose={() => setSteamTarget(null)}
+          onSaved={() => { setSteamTarget(null); void steam.refresh(); }}/>
+      )}
       {modal && (
         <div className="personnel-overlay">
           <div

@@ -5180,3 +5180,34 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transform: rotate(-12deg);
   will-change: auto;
 }
+
+/* Steam presence: separate from service status. */
+.steam-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  margin: 0 0 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.steam-summary-counts { display: flex; gap: 16px; flex-wrap: wrap; flex: 1; font-size: 13px; color: var(--muted); }
+.steam-summary-counts strong { color: var(--gold-hover); margin-left: 4px; font-size: 16px; }
+.steam-summary small, .steam-summary-warning { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
+.steam-summary-warning { color: var(--warning); }
+.steam-presence {
+  display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  font-size: 12px; font-weight: 500; border-radius: var(--radius-control);
+  padding: 5px 8px; border: 1px solid var(--border); background: var(--surface-input); color: var(--muted);
+}
+.steam-presence-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
+.steam-presence-server { background: var(--success-bg); color: var(--success); border-color: #385b45; }
+.steam-presence-gmod { background: var(--info-bg); color: var(--info); border-color: #405b70; }
+.steam-presence-steam { background: var(--warning-bg); color: var(--warning); border-color: #776540; }
+.steam-presence-unlinked { border-style: dashed; }
+.steam-link-button { margin-left: 6px; margin-top: 4px; }
+.steam-link-name { color: var(--text); margin: 0 0 16px; font-weight: 500; }
+.steam-link-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
+.steam-link-actions { flex-wrap: wrap; }
