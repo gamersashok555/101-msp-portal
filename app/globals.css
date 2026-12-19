@@ -4137,6 +4137,67 @@ h1 {
     font-weight: 400;
 }
 
+
+/* Instructor-only emphasis for the methodological materials folder. */
+.normative-folder.training-folder-priority {
+    position: relative;
+    background: linear-gradient(105deg, #343b2e, var(--panel) 75%);
+    border-color: var(--gold);
+    box-shadow: inset 0 0 0 1px #b5a47712;
+}
+
+.training-folder-priority::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: 0 0 14px #b5a47745;
+    opacity: 0.3;
+    animation: training-folder-glow 4.8s ease-in-out infinite;
+    transition: opacity 0.2s ease;
+}
+
+.training-folder-priority .service-folder-info strong {
+    color: var(--gold-hover);
+}
+
+.training-folder-priority .normative-folder-icon,
+.training-folder-priority .normative-arrow {
+    color: var(--gold-hover);
+}
+
+.training-folder-priority-note {
+    color: var(--gold-hover);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.normative-folder.training-folder-priority:hover,
+.normative-folder.training-folder-priority:focus-visible {
+    background: linear-gradient(105deg, #3a4232, var(--surface-card) 75%);
+    border-color: var(--gold-hover);
+}
+
+.training-folder-priority:hover::after,
+.training-folder-priority:focus-visible::after {
+    animation: none;
+    opacity: 1;
+}
+
+@keyframes training-folder-glow {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .training-folder-priority::after {
+        animation: none;
+        transition: none;
+        opacity: 0.6;
+    }
+}
+
 .service-document-card {
     width: 100%;
     text-align: left;

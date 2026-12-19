@@ -54,12 +54,17 @@ test("admin data management still shows ordinary categories but no KMB categorie
   assert.doesNotMatch(html, /КМБ|курсанты|курсантов|Аттестация/);
 });
 
-test("training materials remain enabled for all roles with all original folders", () => {
-  for (const role of ["", "instructor", "officer", "admin"]) {
+test("training folders are public except methodological materials; only instructors see emphasis", () => {
+  for (const role of ["", "visitor", "soldier", "instructor", "officer", "admin"]) {
     const html = render("TrainingMaterials", {role});
-    for (const name of ["Регламент обучения", "Лекционные материалы", "Тактико-технические характеристики", "Методические материалы", "Подготовка к аттестации", "Прочее"]) {
-      assert.ok(html.includes(name), `${role || "visitor"}: ${name}`);
+    for (const name of ["Регламент обучения", "Лекционные материалы", "Тактико-технические характеристики", "Подготовка к аттестации", "Прочее"]) {
+      assert.ok(html.includes(name), `${role || "guest"}: ${name}`);
     }
+    const staff = ["instructor", "officer", "admin"].includes(role);
+    assert.equal(html.includes("Методические материалы"), staff, role);
+    assert.equal(html.includes("training-folder-priority"), role === "instructor", role);
+    assert.equal(html.includes("Рекомендовано к ознакомлению"), role === "instructor", role);
+    assert.equal((html.match(/class="normative-folder(?: training-folder-priority)?"/g) || []).length, staff ? 6 : 5, role);
     assert.doesNotMatch(html, /Порядок проведения КМБ/);
   }
 });

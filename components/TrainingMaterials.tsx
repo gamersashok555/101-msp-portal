@@ -20,11 +20,12 @@ type TrainingMaterial = {
     created_at: string;
     updated_at: string;
 };
+const methodologicalCategory = "Методические материалы";
 const categories = [
     { name: "Регламент обучения", description: "Порядок организации обучения." },
     { name: "Лекционные материалы", description: "Теория учебных дисциплин." },
     { name: "Тактико-технические характеристики", description: "Справочные материалы по игровой технике." },
-    { name: "Методические материалы", description: "Материалы для преподавательского состава." },
+    { name: methodologicalCategory, description: "Материалы для преподавательского состава." },
     { name: "Подготовка к аттестации", description: "Вопросы и материалы для подготовки." },
     { name: "Прочее", description: "Дополнительные учебные материалы." }
 ];
@@ -93,7 +94,8 @@ export default function TrainingMaterials({
     role: string;
     subjectOnly?: { id: number; name: string };
 }) {
-    const supabase = role ? signedInSupabase : publicSupabase;
+    const isStaff = ["admin", "officer", "instructor"].includes(role);
+    const supabase = isStaff ? signedInSupabase : publicSupabase;
     const [documents, setDocuments] =
         useState<TrainingMaterial[]>([]);
     const [activeFolder, setActiveFolder] =
@@ -114,8 +116,9 @@ export default function TrainingMaterials({
     const [subjects, setSubjects] = useState<{id: number; name: string}[]>([]);
     const [subjectFilter, setSubjectFilter] = useState("");
     const [subjectError, setSubjectError] = useState("");
-    const canManage = !subjectOnly && ["admin", "officer", "instructor"].includes(role);
-    const visibleCategories = categories;
+    const canManage = !subjectOnly && isStaff;
+    const visibleCategories = categories.filter(category => isStaff || category.name !== methodologicalCategory);
+    const isPriorityCategory = (name: string) => role === "instructor" && name === methodologicalCategory;
     const [userId, setUserId] = useState<string | null>(null);
     const [subjectId, setSubjectId] = useState("");
     useEffect(() => {
@@ -259,7 +262,7 @@ export default function TrainingMaterials({
         setError("");
         try {
             const query = supabase.from("training_materials").select("*");
-            const { data, error } = await (role ? query : query.eq("access_level", "all"))
+            const { data, error } = await (isStaff ? query : query.eq("access_level", "all").neq("category", methodologicalCategory))
                 .order("created_at", { ascending: false });
             if (error) throw error;
             setDocuments(data || []);
@@ -342,6 +345,7 @@ export default function TrainingMaterials({
     }, []);
     const filteredDocuments = documents.filter(
         (document) =>
+            (isStaff || (document.category !== methodologicalCategory && document.access_level === "all")) &&
             (subjectOnly ? document.subject_id === subjectOnly.id : document.category === activeFolder) &&
             (!subjectFilter || String(document.subject_id) === subjectFilter) &&
             (
@@ -353,6 +357,7 @@ export default function TrainingMaterials({
                 .includes(search.toLowerCase().trim())
     );
     function openFolder(category: string) {
+        if (!visibleCategories.some(folder => folder.name === category)) return;
         setActiveFolder(category);
         setSearch("");
         setSubjectFilter("");
@@ -418,7 +423,7 @@ export default function TrainingMaterials({
                     {visibleCategories.map((category) => (
                         <button
                             key={category.name}
-                            className="normative-folder"
+                            className={isPriorityCategory(category.name) ? "normative-folder training-folder-priority" : "normative-folder"}
                             onClick={() =>
                                 openFolder(category.name)
                             }
@@ -439,6 +444,9 @@ export default function TrainingMaterials({
                                 <small>
                                     {category.description}
                                 </small>
+                                {isPriorityCategory(category.name) && (
+                                    <span className="training-folder-priority-note">Рекомендовано к ознакомлению</span>
+                                )}
                             </div>
                             <span className="normative-arrow">
                                 ›
