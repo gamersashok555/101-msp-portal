@@ -6,6 +6,7 @@ import PortalIcon from "@/components/PortalIcon";
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
+import { verifyPortalAccess } from "@/lib/portalAccess";
 import NewYearTheme, { SnowCap } from "@/components/NewYearTheme";
 import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
@@ -57,24 +58,27 @@ export default function Home() {
     setRevision(n => n + 1);
   }
   const [profileOpen, setProfileOpen] = useState(false);
-  const [username, setUsername] = useState("");
+  const [avatarUserId, setAvatarUserId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [service, setService] = useState({rank:"", position:"", status:""});
   const [managementTarget, setManagementTarget] = useState<string | undefined>();
   const [personnelCreate, setPersonnelCreate] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   useEffect(() => {
+    if (!avatarUserId) return;
     let alive = true;
     async function refresh() {
-      const {data} = await supabase.auth.getUser();
-      if (!data.user) return;
-      const result = await supabase.storage.from("profile-avatars").createSignedUrl(`${data.user.id}/avatar`, 300);
-      if (alive) setAvatarUrl(result.data?.signedUrl || "");
+      try {
+        const result = await supabase.storage.from("profile-avatars").createSignedUrl(`${avatarUserId}/avatar`, 300);
+        if (alive && !result.error) setAvatarUrl(result.data?.signedUrl || "");
+      } catch {
+        // Avatar availability never affects access to the portal.
+      }
     }
-    if (username) void refresh();
-    const timer = setInterval(() => { if (username) void refresh(); }, 240000);
+    void refresh();
+    const timer = setInterval(() => void refresh(), 240000);
     return () => { alive = false; clearInterval(timer); };
-  }, [username]);
+  }, [avatarUserId]);
 
 const [loading, setLoading] = useState(true);
 
@@ -97,12 +101,16 @@ useEffect(() => {
   let guestReason = oauthFailureMessage.current;
   let recheckRequested = false;
   let firstCheck = true;
+  let verifiedUserId = "";
+  let detailsVersion = 0;
 
-  function showGuest(message = "") {
+  function showGuest(message = "", retrying = false) {
     if (disposed) return;
+    verifiedUserId = "";
+    detailsVersion++;
     setMember(false);
     setRole("");
-    setUsername("");
+    setAvatarUserId("");
     setDisplayName("");
     setService({rank:"", position:"", status:""});
     setAvatarUrl("");
@@ -110,7 +118,7 @@ useEffect(() => {
     setSection(previous => publicSections.includes(previous) ? previous : "Главная");
     setTrainingTarget(undefined);
     setAuthError(message);
-    setLoading(false);
+    setLoading(retrying);
   }
 
   async function endSession(message: string) {
@@ -125,14 +133,37 @@ useEffect(() => {
     }
   }
 
+  // Optional personnel details must not keep the authorized shell waiting.
+  async function loadServiceDetails(userId: string, version: number, detailVersion: number) {
+    const current = () => !disposed && !ending && version === authVersion &&
+      detailVersion === detailsVersion && verifiedUserId === userId;
+    try {
+      const { data: personnel, error } = await supabase
+        .from("personnel")
+        .select("full_name, rank_id, position_id, status")
+        .eq("profile_id", userId)
+        .maybeSingle();
+      if (!current() || error || !personnel) return;
+      if (personnel.full_name?.trim()) setDisplayName(personnel.full_name.trim());
+      const [rankResult, positionResult] = await Promise.all([
+        personnel.rank_id != null ? supabase.from("ranks").select("name").eq("id", personnel.rank_id).maybeSingle() : Promise.resolve({data:null}),
+        personnel.position_id != null ? supabase.from("positions").select("name").eq("id", personnel.position_id).maybeSingle() : Promise.resolve({data:null}),
+      ]);
+      if (!current()) return;
+      setService({rank:rankResult.data?.name || "", position:positionResult.data?.name || "", status:personnel.status || ""});
+    } catch {
+      // A failure here is not an authorization failure.
+    }
+  }
+
   async function checkUser() {
     if (disposed || checking || ending) return;
     checking = true;
     const version = authVersion;
-    // Do not block guest access while the SDK waits for an auth/network lock.
+    // Inform users about a slow check without pretending they have signed out.
     const deadline = firstCheck ? window.setTimeout(() => {
       if (!disposed && !ending && version === authVersion) {
-        showGuest("Проверка учётной записи занимает больше времени. Публичный доступ открыт.");
+        setAuthError("Проверка учётной записи занимает больше времени. Публичные разделы доступны.");
       }
     }, 10000) : undefined;
     firstCheck = false;
@@ -145,47 +176,40 @@ useEffect(() => {
         showGuest(guestReason);
         return;
       }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("username, full_name, role, is_blocked")
-        .eq("id", session.user.id)
-        .maybeSingle();
-      if (disposed || ending || version !== authVersion) return;
-
-      // PostgREST rejects blocked accounts before the query runs.
-      if (profileError?.code === "42501" ||
-          (!profileError && (!profile || profile.is_blocked))) {
-        await endSession("Доступ к порталу ограничен.");
-        return;
-      }
-      if (profileError) throw profileError;
-      if (!profile || !["admin", "officer", "instructor"].includes(profile.role)) {
-        await endSession("Доступ к личному кабинету предоставляется только администраторам, офицерам и инструкторам.");
-        return;
+      if (verifiedUserId && verifiedUserId !== session.user.id) {
+        showGuest("", true);
       }
 
-      const membership = await supabase.rpc("is_regiment_member");
+      const accessController = new AbortController();
+      const accessDeadline = window.setTimeout(() => accessController.abort(), 12000);
+      let access;
+      try {
+        access = await verifyPortalAccess(
+          () => supabase.from("profiles")
+            .select("full_name, role, is_blocked")
+            .eq("id", session.user.id)
+            .abortSignal(accessController.signal)
+            .maybeSingle(),
+          () => supabase.rpc("is_regiment_member").abortSignal(accessController.signal),
+        );
+      } finally {
+        window.clearTimeout(accessDeadline);
+      }
       if (disposed || ending || version !== authVersion) return;
-      if (membership.error || typeof membership.data !== "boolean") throw new Error("Membership check failed");
-      if (!membership.data) {
-        await endSession("Учётная запись не привязана к действующему личному составу. Обратитесь к администратору.");
+      if (access.kind === "denied") {
+        await endSession(access.message);
         return;
       }
-      const { data: personnel, error: personnelError } = await supabase
-        .from("personnel")
-        .select("full_name, rank_id, position_id, status")
-        .eq("profile_id", session.user.id)
-        .maybeSingle();
-      if (disposed || ending || version !== authVersion) return;
-      const [rankResult, positionResult] = await Promise.all([
-        personnel?.rank_id != null ? supabase.from("ranks").select("name").eq("id", personnel.rank_id).maybeSingle() : Promise.resolve({data:null}),
-        personnel?.position_id != null ? supabase.from("positions").select("name").eq("id", personnel.position_id).maybeSingle() : Promise.resolve({data:null}),
-      ]);
-      if (disposed || ending || version !== authVersion) return;
-      setService({rank:rankResult.data?.name || "", position:positionResult.data?.name || "", status:personnel?.status || ""});
-      setUsername(profile.username || "");
-      setDisplayName((!personnelError && personnel?.full_name?.trim()) || profile.full_name?.trim() || "Новый пользователь");
+
+      const profile = access.profile;
+      const userChanged = verifiedUserId !== session.user.id;
+      verifiedUserId = session.user.id;
+      if (userChanged) {
+        setService({rank:"", position:"", status:""});
+        setAvatarUrl("");
+        setDisplayName(profile.full_name?.trim() || "Новый пользователь");
+      }
+      setAvatarUserId(session.user.id);
       setMember(true);
       setGuestKmbOpen(false);
       setRole(profile.role);
@@ -193,9 +217,10 @@ useEffect(() => {
       oauthFailureMessage.current = "";
       setAuthError("");
       setLoading(false);
+      void loadServiceDetails(session.user.id, version, ++detailsVersion);
     } catch {
       if (!disposed && !ending && version === authVersion) {
-        showGuest("Не удалось проверить учётную запись. Публичный доступ доступен; проверка повторится автоматически.");
+        showGuest("Не удалось проверить учётную запись. Публичные разделы доступны; проверка повторится автоматически.", true);
       }
     } finally {
       window.clearTimeout(deadline);
@@ -217,13 +242,14 @@ useEffect(() => {
   window.addEventListener("focus", onFocus);
   window.addEventListener("online", onFocus);
 
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
       ending = true;
       authVersion++;
       showGuest(guestReason);
     } else if (event === "SIGNED_IN") {
-      if (ending) {
+      if (ending || (verifiedUserId && session?.user.id !== verifiedUserId)) {
+        if (!ending) showGuest("", true);
         ending = false;
         authVersion++;
         guestReason = "";
@@ -326,7 +352,7 @@ function openGuestKmb() {
     <button onClick={() => {setProfileOpen(false); void logout();}}>Выйти из системы</button>
   </div>}
 </div>
-</> : <Link className="primary-button" href="/login" prefetch={false}>Войти</Link>}
+</> : loading ? <span role="status" aria-live="polite">Проверяем доступ…</span> : <Link className="primary-button" href="/login" prefetch={false}>Войти</Link>}
 
 </div>
         </header>
@@ -360,9 +386,9 @@ function openGuestKmb() {
             <div className={homeStyles.dashboard}>
               <section className={`${homeStyles.banner} ${internal ? homeStyles.staff : homeStyles.guest}`}>
                 <div className={homeStyles.bannerCopy}>
-                  <div className={homeStyles.kicker}>{internal ? "СЛУЖЕБНОЕ ПРОСТРАНСТВО" : "40-Я ОБЩЕВОЙСКОВАЯ АРМИЯ"}</div>
+                  <div className={homeStyles.kicker}>{internal ? "СЛУЖЕБНОЕ ПРОСТРАНСТВО" : loading ? "ПРОВЕРКА ДОСТУПА" : "40-Я ОБЩЕВОЙСКОВАЯ АРМИЯ"}</div>
                   <h1>{internal ? "Электронный штаб" : "101-й мотострелковый полк"}</h1>
-                  {internal ? <><p className={homeStyles.subtitle}>101-й мотострелковый полк</p><div className={homeStyles.identity}><h2>{service.rank ? `Здравия желаю, товарищ ${service.rank.toLocaleLowerCase("ru-RU")}!` : "Здравия желаю!"}</h2><strong>{displayName}</strong><p>{[service.rank, service.position].filter(Boolean).join(" · ") || roleNames[role]}</p>{service.status && <span className={service.status === "На службе" ? homeStyles.onDuty : homeStyles.otherStatus}>{service.status}</span>}</div></> : <><p className={homeStyles.subtitle}>Афганистан · 1987</p><p className={homeStyles.motto}>Верность долгу. Честь. Дисциплина.</p></>}
+                  {internal ? <><p className={homeStyles.subtitle}>101-й мотострелковый полк</p><div className={homeStyles.identity}><h2>{service.rank ? `Здравия желаю, товарищ ${service.rank.toLocaleLowerCase("ru-RU")}!` : "Здравия желаю!"}</h2><strong>{displayName}</strong><p>{[service.rank, service.position].filter(Boolean).join(" · ") || roleNames[role]}</p>{service.status && <span className={service.status === "На службе" ? homeStyles.onDuty : homeStyles.otherStatus}>{service.status}</span>}</div></> : <><p className={homeStyles.subtitle}>Афганистан · 1987</p><p className={homeStyles.motto} role={loading ? "status" : undefined}>{loading ? "Восстанавливаем доступ к порталу…" : "Верность долгу. Честь. Дисциплина."}</p></>}
                 </div>
                 <div className={homeStyles.insignia}><img src="/emblem.png" alt="Эмблема 101-го МСП" /></div>
               </section>
