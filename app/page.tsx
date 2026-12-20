@@ -96,6 +96,7 @@ useEffect(() => {
   }
   let guestReason = oauthFailureMessage.current;
   let recheckRequested = false;
+  let firstCheck = true;
 
   function showGuest(message = "") {
     if (disposed) return;
@@ -128,6 +129,13 @@ useEffect(() => {
     if (disposed || checking || ending) return;
     checking = true;
     const version = authVersion;
+    // Do not block guest access while the SDK waits for an auth/network lock.
+    const deadline = firstCheck ? window.setTimeout(() => {
+      if (!disposed && !ending && version === authVersion) {
+        showGuest("Проверка учётной записи занимает больше времени. Публичный доступ открыт.");
+      }
+    }, 10000) : undefined;
+    firstCheck = false;
     try {
       const { data: { session }, error: sessionError } =
         await supabase.auth.getSession();
@@ -190,6 +198,7 @@ useEffect(() => {
         showGuest("Не удалось проверить учётную запись. Публичный доступ доступен; проверка повторится автоматически.");
       }
     } finally {
+      window.clearTimeout(deadline);
       checking = false;
       if (recheckRequested && !disposed && !ending) {
         recheckRequested = false;
@@ -206,6 +215,7 @@ useEffect(() => {
   const onFocus = () => void checkUser();
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onFocus);
+  window.addEventListener("online", onFocus);
 
   const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
@@ -228,6 +238,7 @@ useEffect(() => {
     window.clearInterval(interval);
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onFocus);
+    window.removeEventListener("online", onFocus);
     subscription.unsubscribe();
   };
 }, []);
@@ -346,7 +357,7 @@ function openGuestKmb() {
           </div>
         ) : active === "Главная" ? (
           <div className="content">
-            {loading ? <SectionLoading /> : <div className={homeStyles.dashboard}>
+            <div className={homeStyles.dashboard}>
               <section className={`${homeStyles.banner} ${internal ? homeStyles.staff : homeStyles.guest}`}>
                 <div className={homeStyles.bannerCopy}>
                   <div className={homeStyles.kicker}>{internal ? "СЛУЖЕБНОЕ ПРОСТРАНСТВО" : "40-Я ОБЩЕВОЙСКОВАЯ АРМИЯ"}</div>
@@ -367,7 +378,7 @@ function openGuestKmb() {
                 <button onClick={() => setActive("Учебная часть", {tab:"sessions"})}><PortalIcon name="school"/>Проведение КМБ<span>›</span></button></>}
                 {allowed("Управление") && <button onClick={() => setActive("Управление")}><PortalIcon name="shield"/>Управление порталом<span>›</span></button>}
               </div></>}
-            </div>}
+            </div>
           </div>
         ) : !internal && publicSections.includes(active) ? (
   <PublicSections key={active} section={active} role={authenticated ? role : ""} />
