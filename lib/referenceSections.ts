@@ -5,6 +5,7 @@ export const AWARD_IMAGES_BUCKET = "portal-award-images";
 export const MAX_AWARD_IMAGE_SIZE = 5 * 1024 * 1024;
 
 export const awardCategories = [
+  { id: "state_high", label: "Высшая государственная награда", tab: "Высшие государственные награды" },
   { id: "order", label: "Орден", tab: "Ордена" },
   { id: "medal", label: "Медаль", tab: "Медали" },
   { id: "badge", label: "Знак отличия", tab: "Знаки отличия" },

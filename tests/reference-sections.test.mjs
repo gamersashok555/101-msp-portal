@@ -9,7 +9,7 @@ import {
 test("rank groups are consolidated, with one officer group and no highest officers", () => {
   assert.deepEqual(rankGroups.map(g => g.title), ["Рядовой состав", "Сержантский состав", "Состав прапорщиков", "Офицерский состав"]);
   assert.equal(serviceTopics.length, 5);
-  assert.deepEqual(awardCategories.map(c => c.id), ["order", "medal", "badge"]);
+  assert.deepEqual(awardCategories.map(c => c.id), ["state_high", "order", "medal", "badge"]);
 });
 
 test("permissions: only officers and administrators edit; only admins delete awards", () => {
@@ -59,4 +59,13 @@ test("migration separates public information from protected writes and never sto
   assert.match(sql, /interval '336 hours'/);
   assert.doesNotMatch(sql.replace(/^--.*$/gm, ""), /personnel_count|profile_id|full_name|vacancies/);
   assert.doesNotMatch(sql, /delete from public\.positions|update public\.positions|alter table public\.positions/);
+});
+
+test("highest state awards are a separate category and the migration preserves existing categories", () => {
+  const high = awardCategories.find(c => c.id === "state_high");
+  assert.equal(high?.tab, "Высшие государственные награды");
+  assert.equal(high?.label, "Высшая государственная награда");
+  const sql = readFileSync(new URL("../supabase/manual/06-high-state-awards.sql", import.meta.url), "utf8");
+  assert.match(sql, /check \(category in \('order', 'medal', 'badge', 'state_high'\)\)/);
+  assert.doesNotMatch(sql, /delete from|truncate|drop table|update public\.portal_awards/i);
 });
