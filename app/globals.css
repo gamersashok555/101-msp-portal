@@ -5211,3 +5211,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .steam-link-name { color: var(--text); margin: 0 0 16px; font-weight: 500; }
 .steam-link-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
 .steam-link-actions { flex-wrap: wrap; }
+
+/* Public reference modules: compact badge next to long navigation names. */
+.sidebar .nav .portal-nav-name { flex: 1; width: auto; min-width: 0; font-size: 14px; text-align: left; line-height: 1.3; overflow-wrap: anywhere; }
+.sidebar .nav .portal-nav-new { flex: 0 0 auto; width: auto; font-size: 10px; line-height: 1.2; color: var(--success); font-weight: 700; text-align: right; }
+.sidebar .nav { gap: 9px; }
+.sidebar .nav > span:first-of-type { flex: 0 0 25px; }
+@media (min-width: 701px) { .sidebar { overflow-y: auto; overflow-x: hidden; } }

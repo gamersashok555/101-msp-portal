@@ -14,6 +14,8 @@ import Link from "next/link";
 import type { KmbTarget } from "@/lib/kmb";
 import { KMB_ENABLED } from "@/lib/features";
 import styles from "./profile.module.css";
+import { AWARDS_SECTION, HANDBOOK_SECTION } from "@/lib/referenceSections";
+import { useReferenceNew } from "@/lib/useReferenceNew";
 import homeStyles from "./home-dashboard.module.css";
 
 function SectionLoading() {
@@ -29,17 +31,23 @@ const Management = dynamic(() => import("@/components/Management"), { loading: S
 const NotificationCenter = dynamic(() => import("@/components/NotificationCenter"), { loading: SectionLoading });
 const UserProfile = dynamic(() => import("@/components/UserProfile"), { loading: SectionLoading });
 
-const publicSections: string[] = ["Главная", "Личный состав", "Учебная часть", "Документооборот"];
+const AwardsCatalogue = dynamic(() => import("@/components/AwardsCatalogue"), { loading: SectionLoading });
+const SoldierHandbook = dynamic(() => import("@/components/SoldierHandbook"), { loading: SectionLoading });
+
+const publicSections: string[] = ["Главная", "Личный состав", "Учебная часть", "Документооборот", AWARDS_SECTION, HANDBOOK_SECTION];
 
 const sections = [
   { icon: "home", name: "Главная" },
   { icon: "users", name: "Личный состав" },
   { icon: "school", name: "Учебная часть" },
   { icon: "folder", name: "Документооборот" },
+  { icon: "medal", name: AWARDS_SECTION },
+  { icon: "book", name: HANDBOOK_SECTION },
   { icon: "shield", name: "Управление" },
 ];
 
 export default function Home() {
+  const referenceNew = useReferenceNew();
   const [requestedSection, setSection] = useState("Главная");
   const [guestKmbOpen, setGuestKmbOpen] = useState(false);
   const [trainingTarget,setTrainingTarget] = useState<KmbTarget|undefined>(undefined);
@@ -322,7 +330,8 @@ function openGuestKmb() {
             >
               <SnowCap />
               <span><PortalIcon name={section.icon}/></span>
-              {section.name}
+              <span className="portal-nav-name">{section.name}</span>
+              {referenceNew && [AWARDS_SECTION, HANDBOOK_SECTION].includes(section.name) && <span className="portal-nav-new">Новое</span>}
             </button>
           ))}
         </nav>
@@ -406,7 +415,11 @@ function openGuestKmb() {
               </div></>}
             </div>
           </div>
-        ) : !internal && publicSections.includes(active) ? (
+        ) : active === AWARDS_SECTION ? (
+  <AwardsCatalogue key={internal ? role : "guest"} role={internal ? role : ""} />
+) : active === HANDBOOK_SECTION ? (
+  <SoldierHandbook key={internal ? role : "guest"} role={internal ? role : ""} />
+) : !internal && publicSections.includes(active) ? (
   <PublicSections key={active} section={active} role={authenticated ? role : ""} />
 ) : active === "Уведомления" && authenticated ? (
   <NotificationCenter onNavigate={setActive} />
