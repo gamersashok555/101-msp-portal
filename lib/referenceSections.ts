@@ -35,14 +35,28 @@ export const handbookFields = [
 ] as const;
 export type HandbookField = typeof handbookFields[number]["id"];
 export type HandbookText = Record<HandbookField, string>;
-export type Topic = HandbookText & { topic_key: string };
-export type HandbookPosition = HandbookText & { position_id: number; unit_id: number; unit_name: string; position_name: string };
+export type Topic = HandbookText & { topic_key: string; is_hidden: boolean };
+export type HandbookPosition = HandbookText & { position_id: number; unit_id: number; unit_name: string; position_name: string; is_hidden?: boolean };
 
 export const emptyHandbookText: HandbookText = { overview: "", duties: "", powers: "", subordination: "" };
 export function handbookText(row?: Partial<HandbookText>): HandbookText {
   return { overview: row?.overview ?? "", duties: row?.duties ?? "", powers: row?.powers ?? "", subordination: row?.subordination ?? "" };
 }
 export function canEditReference(role: string) { return role === "officer" || role === "admin"; }
+export function handbookTopicRows(definitions: readonly { id: string; title: string }[], rows: Topic[]) {
+  // A missing row may be intentionally hidden by RLS; never recreate a placeholder.
+  const byKey = new Map(rows.map(row => [row.topic_key, row]));
+  return definitions.flatMap(topic => {
+    const row = byKey.get(topic.id);
+    return row ? [{ topic, row }] : [];
+  });
+}
+export function splitHandbookGroups<T extends { entries: { hidden: boolean }[] }>(groups: T[]) {
+  const filter = (hidden: boolean) => groups
+    .map(g => ({ ...g, entries: g.entries.filter(e => e.hidden === hidden) as T["entries"] }))
+    .filter(g => g.entries.length > 0);
+  return { visible: filter(false), hidden: filter(true) };
+}
 export function canDeleteAward(role: string) { return role === "admin"; }
 
 export function newBadgeDuration(value: unknown): number {

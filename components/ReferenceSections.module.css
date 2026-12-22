@@ -65,3 +65,19 @@
   .editor, .entryBody { padding: 14px; }
   .entryToggle { padding: 12px; }
 }
+
+/* Handbook card actions are siblings (never nested buttons). */
+.entryHeader { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.entryHeader .entryToggle { flex: 1; width: auto; min-width: 0; }
+.visibilityButton { margin-right: 12px; flex: 0 0 40px; height: 40px; display: grid; place-items: center; color: var(--danger); background: var(--danger-bg); border: 1px solid #754747; border-radius: 6px; }
+.visibilityButton:hover:not(:disabled) { background: #593535; }
+.hideConfirm { margin: 0 12px 12px; border: 1px solid #754747; border-radius: 6px; padding: 12px; display: grid; gap: 10px; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.hiddenPanel { border: 1px dashed var(--border); border-radius: 9px; background: var(--panel); padding: 14px; min-width: 0; }
+.hiddenPanel summary { color: var(--gold); cursor: pointer; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.hiddenPanel summary::after { content: "+"; margin-left: auto; font-size: 20px; }
+.hiddenPanel[open] summary::after { content: "−"; }
+.hiddenPanel > p, .hiddenPanel > section { margin-top: 12px; }
+.hiddenRow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 11px; background: var(--surface-input); border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.hiddenRow strong { flex: 1; min-width: min(100%, 150px); font-size: 14px; overflow-wrap: anywhere; }
+.hiddenRow button { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 700px) { .visibilityButton { margin-right: 8px; } .entryHeader .entryToggle { gap: 9px; } }
