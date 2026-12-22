@@ -2,6 +2,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase as signedInSupabase } from "../lib/supabase";
 import { publicSupabase } from "../lib/publicSupabase";
+import DocumentFolderList, { FolderVisibilityStatus } from "./DocumentFolderList";
+import { visibleDocumentFolders, methodologicalCategory } from "../lib/documentFolders";
+import { useDocumentFolderVisibility } from "../lib/useDocumentFolderVisibility";
 type TrainingMaterial = {
     id: string;
     title: string;
@@ -20,15 +23,7 @@ type TrainingMaterial = {
     created_at: string;
     updated_at: string;
 };
-const methodologicalCategory = "Методические материалы";
-const categories = [
-    { name: "Регламент обучения", description: "Порядок организации обучения." },
-    { name: "Лекционные материалы", description: "Теория учебных дисциплин." },
-    { name: "Тактико-технические характеристики", description: "Справочные материалы по игровой технике." },
-    { name: methodologicalCategory, description: "Материалы для преподавательского состава." },
-    { name: "Подготовка к аттестации", description: "Вопросы и материалы для подготовки." },
-    { name: "Прочее", description: "Дополнительные учебные материалы." }
-];
+
 const typeLabels: Record<string, string> = {
     google: "Документ Google",
     file: "Прикреплённый файл",
@@ -96,6 +91,9 @@ export default function TrainingMaterials({
 }) {
     const isStaff = ["admin", "officer", "instructor"].includes(role);
     const supabase = isStaff ? signedInSupabase : publicSupabase;
+    const visibility = useDocumentFolderVisibility("training", role);
+    const visibleCategories = visibleDocumentFolders("training", role, visibility.hidden);
+    const folderVisible = (name: string) => visibleCategories.some(folder => folder.name === name);
     const [documents, setDocuments] =
         useState<TrainingMaterial[]>([]);
     const [activeFolder, setActiveFolder] =
@@ -117,8 +115,6 @@ export default function TrainingMaterials({
     const [subjectFilter, setSubjectFilter] = useState("");
     const [subjectError, setSubjectError] = useState("");
     const canManage = !subjectOnly && isStaff;
-    const visibleCategories = categories.filter(category => isStaff || category.name !== methodologicalCategory);
-    const isPriorityCategory = (name: string) => role === "instructor" && name === methodologicalCategory;
     const [userId, setUserId] = useState<string | null>(null);
     const [subjectId, setSubjectId] = useState("");
     useEffect(() => {
@@ -156,7 +152,7 @@ export default function TrainingMaterials({
     function openForm(doc: TrainingMaterial | null = null) {
         if (!canManage || busy || (doc && !canEdit(doc))) return;
         setEditing(doc); setTitle(doc?.title || "");
-        const folder = doc?.category || activeFolder || categories[0].name;
+        const folder = doc?.category || activeFolder || visibleCategories[0]?.name || "";
         setCategory(folder); setKind(doc?.document_type || "google");
         setAccess(doc?.access_level || "all"); setSubjectId(doc?.subject_id == null ? "" : String(doc.subject_id));
         setDescription(doc?.description || ""); setUrl(doc?.document_url || "");
@@ -180,7 +176,7 @@ export default function TrainingMaterials({
         event.preventDefault();
         if (!canManage || busy || (editing && !canEdit(editing))) return;
         setFormError(""); setWarning(""); setNotice("");
-        if (!title.trim() || !categories.some(c => c.name === category)) {
+        if (!title.trim() || !folderVisible(category)) {
             setFormError("Укажите название и категорию."); return;
         }
         const isFile = kind === "file" || kind === "image";
@@ -343,8 +339,18 @@ export default function TrainingMaterials({
             );
         };
     }, []);
+    useEffect(() => {
+        if (visibility.hidden === null) return;
+        const folders = visibleDocumentFolders("training", role, visibility.hidden);
+        if (activeFolder && !folders.some(f => f.name === activeFolder)) {
+            setActiveFolder(null); setSelectedDocument(null); setFormOpen(false); setSearch("");
+        }
+        if (selectedDocument && !folders.some(f => f.name === selectedDocument.category)) setSelectedDocument(null);
+        if (formOpen && !folders.some(f => f.name === category)) setFormOpen(false);
+    }, [visibility.hidden, role, activeFolder, category, selectedDocument, formOpen]);
     const filteredDocuments = documents.filter(
         (document) =>
+            folderVisible(document.category) &&
             (isStaff || (document.category !== methodologicalCategory && document.access_level === "all")) &&
             (subjectOnly ? document.subject_id === subjectOnly.id : document.category === activeFolder) &&
             (!subjectFilter || String(document.subject_id) === subjectFilter) &&
@@ -357,7 +363,7 @@ export default function TrainingMaterials({
                 .includes(search.toLowerCase().trim())
     );
     function openFolder(category: string) {
-        if (!visibleCategories.some(folder => folder.name === category)) return;
+        if (!folderVisible(category)) return;
         setActiveFolder(category);
         setSearch("");
         setSubjectFilter("");
@@ -418,42 +424,11 @@ export default function TrainingMaterials({
                     </button>
                 </div>
             )}
-            {!activeFolder && !subjectOnly ? (
-                <div className="normative-folders">
-                    {visibleCategories.map((category) => (
-                        <button
-                            key={category.name}
-                            className={isPriorityCategory(category.name) ? "normative-folder training-folder-priority" : "normative-folder"}
-                            onClick={() =>
-                                openFolder(category.name)
-                            }
-                        >
-                            <svg
-                                className="normative-folder-icon"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            >
-                                <path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                            </svg>
-                            <div className="service-folder-info">
-                                <strong>{category.name}</strong>
-                                <small>
-                                    {category.description}
-                                </small>
-                                {isPriorityCategory(category.name) && (
-                                    <span className="training-folder-priority-note">Рекомендовано к ознакомлению</span>
-                                )}
-                            </div>
-                            <span className="normative-arrow">
-                                ›
-                            </span>
-                        </button>
-                    ))}
-                </div>
+            <FolderVisibilityStatus visibility={visibility} />
+            {visibility.hidden === null && subjectOnly ? (
+                <div className="normative-empty" role="status">{visibility.error ? "Материалы недоступны." : "Загрузка папок…"}</div>
+            ) : (!activeFolder || !folderVisible(activeFolder)) && !subjectOnly ? (
+                <DocumentFolderList section="training" role={role} visibility={visibility} onOpen={openFolder} disabled={busy}/>
             ) : (
                 <div className="normative-folder-content">
                     {!subjectOnly && <button
@@ -579,14 +554,14 @@ export default function TrainingMaterials({
                     )}
                 </div>
             )}
-            {formOpen && canManage && (
+            {formOpen && canManage && folderVisible(category) && (
                 <div className="normative-modal-overlay" onClick={() => !busy && setFormOpen(false)}>
                     <div className="normative-modal" role="dialog" aria-modal="true" aria-labelledby="training-form-title" onClick={e => e.stopPropagation()}>
                         <div className="normative-modal-header"><h3 id="training-form-title">{editing ? "Редактирование материала" : "Добавление учебного материала"}</h3><button className="normative-modal-close" disabled={busy} onClick={() => setFormOpen(false)}>×</button></div>
                         <form className="report-fields" onSubmit={saveDocument}>
                             <fieldset disabled={busy} className="service-form-fields">
                                 <label>Название материала<input required maxLength={300} value={title} onChange={e => setTitle(e.target.value)} autoFocus /></label>
-                                <label>Категория<select value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
+                                <label>Категория<select value={category} onChange={e => setCategory(e.target.value)}>{visibleCategories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
                                 <label>Учебная дисциплина<select value={subjectId} onChange={e => setSubjectId(e.target.value)}><option value="">Без привязки</option>{subjects.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}{subjectId && !subjects.some(s => String(s.id) === subjectId) && <option value={subjectId}>Текущая дисциплина</option>}</select></label>
                                 <label>Тип материала<select value={kind} onChange={e => { setKind(e.target.value); setFile(null); }}>{Object.entries(typeLabels).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                                 {(kind === "google" || kind === "link") && <label>Ссылка<input type="url" required value={url} onChange={e => setUrl(e.target.value)} placeholder="https://..." /></label>}
@@ -602,7 +577,7 @@ export default function TrainingMaterials({
                     </div>
                 </div>
             )}
-            {selectedDocument && (
+            {selectedDocument && folderVisible(selectedDocument.category) && (
                 <div
                     className="normative-modal-overlay"
                     onClick={() => setSelectedDocument(null)}

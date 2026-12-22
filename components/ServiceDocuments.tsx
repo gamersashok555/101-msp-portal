@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase as signedInSupabase } from "../lib/supabase";
 import { publicSupabase } from "../lib/publicSupabase";
+import DocumentFolderList, { FolderVisibilityStatus } from "./DocumentFolderList";
+import { visibleDocumentFolders } from "../lib/documentFolders";
+import { useDocumentFolderVisibility } from "../lib/useDocumentFolderVisibility";
 type ServiceDocument = {
     id: string;
     title: string;
@@ -19,28 +22,7 @@ type ServiceDocument = {
     created_at: string;
     updated_at: string;
 };
-const categories = [
-    {
-        name: "Организационно-штатная структура",
-        description: "Структура полка и штатные должности."
-    },
-    {
-        name: "Форма одежды",
-        description: "Установленные образцы формы одежды."
-    },
-    {
-        name: "Картографические материалы",
-        description: "Игровые карты и схемы."
-    },
-    {
-        name: "Штабная документация",
-        description: "Внутренние регламенты, планы и графики."
-    },
-    {
-        name: "Прочее",
-        description: "Дополнительные служебные материалы."
-    }
-];
+
 const typeLabels: Record<string, string> = {
     google: "Документ Google",
     file: "Прикреплённый файл",
@@ -106,6 +88,9 @@ export default function ServiceDocuments({
     role: string;
 }) {
     const supabase = role ? signedInSupabase : publicSupabase;
+    const visibility = useDocumentFolderVisibility("service", role);
+    const visibleCategories = visibleDocumentFolders("service", role, visibility.hidden);
+    const folderVisible = (name: string) => visibleCategories.some(folder => folder.name === name);
     const [documents, setDocuments] =
         useState<ServiceDocument[]>([]);
     const [activeFolder, setActiveFolder] =
@@ -150,7 +135,7 @@ export default function ServiceDocuments({
     function openForm(doc: ServiceDocument | null = null) {
         if (!canManage || busy) return;
         setEditing(doc); setTitle(doc?.title || "");
-        const folder = doc?.category || activeFolder || categories[0].name;
+        const folder = doc?.category || activeFolder || visibleCategories[0]?.name || "";
         setCategory(folder); setKind(doc?.document_type || "google");
         setAccess(folder === "Штабная документация" ? "command" : doc?.access_level || "all");
         setDescription(doc?.description || ""); setUrl(doc?.document_url || "");
@@ -173,7 +158,7 @@ export default function ServiceDocuments({
         event.preventDefault();
         if (!canManage || busy) return;
         setFormError(""); setWarning(""); setNotice("");
-        if (!title.trim() || !categories.some(c => c.name === category)) {
+        if (!title.trim() || !folderVisible(category)) {
             setFormError("Укажите название и категорию."); return;
         }
         const isFile = kind === "file" || kind === "image";
@@ -234,11 +219,6 @@ export default function ServiceDocuments({
         } catch (e) { setWarning(message(e)); } finally { setBusy(false); }
     }
     const canManage = ["admin", "officer"].includes(role);
-    const visibleCategories = categories.filter(
-        (category) =>
-            category.name !== "Штабная документация" ||
-            canManage
-    );
     async function loadDocuments() {
         setLoading(true);
         setError("");
@@ -326,8 +306,18 @@ export default function ServiceDocuments({
             );
         };
     }, [busy]);
+    useEffect(() => {
+        if (visibility.hidden === null) return;
+        const folders = visibleDocumentFolders("service", role, visibility.hidden);
+        if (activeFolder && !folders.some(f => f.name === activeFolder)) {
+            setActiveFolder(null); setSelectedDocument(null); setFormOpen(false); setSearch("");
+        }
+        if (selectedDocument && !folders.some(f => f.name === selectedDocument.category)) setSelectedDocument(null);
+        if (formOpen && !folders.some(f => f.name === category)) setFormOpen(false);
+    }, [visibility.hidden, role, activeFolder, category, selectedDocument, formOpen]);
     const filteredDocuments = documents.filter(
         (document) =>
+            folderVisible(document.category) &&
             document.category === activeFolder &&
             (
                 document.title +
@@ -338,6 +328,7 @@ export default function ServiceDocuments({
                 .includes(search.toLowerCase().trim())
     );
     function openFolder(category: string) {
+        if (!folderVisible(category)) return;
         setActiveFolder(category);
         setSearch("");
     }
@@ -396,39 +387,9 @@ export default function ServiceDocuments({
             )}
             {notice && <div className="report-success">{notice}</div>}
             {warning && <div className="report-error">{warning}</div>}
-            {!activeFolder ? (
-                <div className="normative-folders">
-                    {visibleCategories.map((category) => (
-                        <button
-                            key={category.name}
-                            className="normative-folder"
-                            onClick={() =>
-                                openFolder(category.name)
-                            }
-                        >
-                            <svg
-                                className="normative-folder-icon"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            >
-                                <path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                            </svg>
-                            <div className="service-folder-info">
-                                <strong>{category.name}</strong>
-                                <small>
-                                    {category.description}
-                                </small>
-                            </div>
-                            <span className="normative-arrow">
-                                ›
-                            </span>
-                        </button>
-                    ))}
-                </div>
+            <FolderVisibilityStatus visibility={visibility} />
+            {(!activeFolder || !folderVisible(activeFolder)) ? (
+                <DocumentFolderList section="service" role={role} visibility={visibility} onOpen={openFolder} disabled={busy}/>
             ) : (
                 <div className="normative-folder-content">
                     <button
@@ -548,14 +509,14 @@ export default function ServiceDocuments({
                     )}
                 </div>
             )}
-            {formOpen && canManage && (
+            {formOpen && canManage && folderVisible(category) && (
                 <div className="normative-modal-overlay" onClick={() => !busy && setFormOpen(false)}>
                     <div className="normative-modal" role="dialog" aria-modal="true" aria-labelledby="service-form-title" onClick={e => e.stopPropagation()}>
                         <div className="normative-modal-header"><h3 id="service-form-title">{editing ? "Редактирование документа" : "Добавление служебного документа"}</h3><button className="normative-modal-close" disabled={busy} onClick={() => setFormOpen(false)}>×</button></div>
                         <form className="report-fields" onSubmit={saveDocument}>
                             <fieldset disabled={busy} className="service-form-fields">
                                 <label>Название документа<input required maxLength={300} value={title} onChange={e => setTitle(e.target.value)} autoFocus /></label>
-                                <label>Категория<select value={category} onChange={e => { setCategory(e.target.value); if (e.target.value === "Штабная документация") setAccess("command"); }}>{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
+                                <label>Категория<select value={category} onChange={e => { setCategory(e.target.value); if (e.target.value === "Штабная документация") setAccess("command"); }}>{visibleCategories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
                                 <label>Тип материала<select value={kind} onChange={e => { setKind(e.target.value); setFile(null); }}>{Object.entries(typeLabels).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                                 {(kind === "google" || kind === "link") && <label>Ссылка<input type="url" required value={url} onChange={e => setUrl(e.target.value)} placeholder="https://..." /></label>}
                                 {(kind === "file" || kind === "image") && <label>Файл<input key={kind} type="file" accept={kind === "image" ? ".png,.jpg,.jpeg,.webp" : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"} onChange={e => setFile(e.target.files?.[0] || null)} /><small>Максимум 20 МБ. {editing?.document_type === kind && editing.file_name ? `Текущий файл: ${editing.file_name}. Оставьте поле пустым, чтобы сохранить его.` : ""}</small></label>}
@@ -570,7 +531,7 @@ export default function ServiceDocuments({
                     </div>
                 </div>
             )}
-            {selectedDocument && (
+            {selectedDocument && folderVisible(selectedDocument.category) && (
                 <div
                     className="normative-modal-overlay"
                     onClick={() => setSelectedDocument(null)}

@@ -5218,3 +5218,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .sidebar .nav { gap: 9px; }
 .sidebar .nav > span:first-of-type { flex: 0 0 25px; }
 @media (min-width: 701px) { .sidebar { overflow-y: auto; overflow-x: hidden; } }
+
+/* Reversible document folder visibility. Independent buttons, no nested controls. */
+.document-folder-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.document-folder-row .normative-folder { flex: 1; min-width: 0; }
+.document-folder-row .service-folder-info, .document-folder-row .normative-folder > span:not(.normative-arrow) { min-width: 0; overflow-wrap: anywhere; }
+.document-folder-hide { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 14px; background: var(--surface-input); color: var(--muted); border: 1px solid var(--border); border-radius: 9px; font-size: 13px; font-weight: 600; }
+.document-folder-hide:hover:not(:disabled) { background: var(--surface-hover); color: var(--gold-hover); }
+.document-folder-hide:disabled, .document-hidden-row button:disabled { opacity: .5; cursor: not-allowed; }
+.document-hidden-folders { border: 1px solid var(--border); border-radius: 10px; padding: 16px; background: var(--surface-input); color: var(--muted); }
+.document-hidden-folders summary { cursor: pointer; color: var(--gold); font-weight: 600; }
+.document-hidden-folders p { font-size: 13px; margin: 12px 0; }
+.document-hidden-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.document-hidden-row > span { display: flex; gap: 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 14px; }
+.document-hidden-row > span svg { color: var(--gold); }
+.document-hidden-row button { display: inline-flex; gap: 6px; align-items: center; }
+.document-folder-hide:focus-visible, .document-hidden-folders summary:focus-visible, .document-hidden-row button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .document-folder-row-manage { gap: 5px; }
+  .document-folder-row-manage .normative-folder { padding: 14px 10px; gap: 10px; }
+  .document-folder-row-manage .normative-folder-icon { width: 28px; height: 28px; }
+  .document-folder-hide { padding: 8px 10px; }
+  .document-folder-hide span { display: none; }
+}

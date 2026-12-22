@@ -56,7 +56,9 @@ test("admin data management still shows ordinary categories but no KMB categorie
 
 test("training folders are public except methodological materials; only instructors see emphasis", () => {
   for (const role of ["", "visitor", "soldier", "instructor", "officer", "admin"]) {
-    const html = render("TrainingMaterials", {role});
+    const shell = render("TrainingMaterials", {role});
+    assert.match(shell, /Загрузка папок/);
+    const html = render("DocumentFolderList", {section:"training", role, visibility:{hidden:[],error:"",notice:"",pending:null}, onOpen:()=>{}});
     for (const name of ["Регламент обучения", "Лекционные материалы", "Тактико-технические характеристики", "Подготовка к аттестации", "Прочее"]) {
       assert.ok(html.includes(name), `${role || "guest"}: ${name}`);
     }
@@ -81,5 +83,30 @@ test("personnel gaming status is rendered only for staff roles", () => {
     assert.equal(html.includes("Игровой статус"), staff, role);
     assert.equal(html.includes("На RP-сервере:"), staff, role);
     assert.equal(html.includes("Обновить статусы"), staff, role);
+  }
+});
+
+
+test("hidden folders disappear for ordinary users and only admin can restore", () => {
+  for (const [section, folder] of [["service","Форма одежды"],["normative","Уставы"],["training","Лекционные материалы"]]) {
+    const visibility = {hidden:[folder],error:"",notice:"",pending:null};
+    for (const role of ["","instructor","officer","admin"]) {
+      const html = render("DocumentFolderList",{section,role,visibility,onOpen:()=>{}});
+      assert.equal(html.includes("Скрытые папки"),role==="admin");
+      assert.equal(html.includes("Восстановить папку «"+folder+"»"),role==="admin");
+      assert.equal(html.includes('aria-label="Скрыть папку «'+folder+'»"'),false);
+      if(role!=="admin")assert.ok(!html.includes(folder));
+    }
+    const restored=render("DocumentFolderList",{section,role:"",visibility:{...visibility,hidden:[]},onOpen:()=>{}});
+    assert.ok(restored.includes(folder));
+  }
+});
+
+test("folder setting is required before displaying any catalogue", () => {
+  for (const name of ["ServiceDocuments","NormativeDocuments","TrainingMaterials"]) {
+    const html=render(name,{role:"admin"});
+    assert.match(html,/Загрузка папок/);
+    assert.doesNotMatch(html,/class="normative-folder(?: |")/);
+    assert.doesNotMatch(html,/Скрыть папку/);
   }
 });

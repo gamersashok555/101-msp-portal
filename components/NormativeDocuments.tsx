@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase as signedInSupabase } from "../lib/supabase";
 import { publicSupabase } from "../lib/publicSupabase";
+import DocumentFolderList, { FolderVisibilityStatus } from "./DocumentFolderList";
+import { visibleDocumentFolders } from "../lib/documentFolders";
+import { useDocumentFolderVisibility } from "../lib/useDocumentFolderVisibility";
 
 type NormativeDocument = {
     id: string;
@@ -14,11 +17,7 @@ type NormativeDocument = {
     sort_order: number;
 };
 
-const categories = [
-    "Уставы",
-    "Кодексы",
-    "Прочее"
-];
+
 
 export default function NormativeDocuments({
     role
@@ -26,6 +25,9 @@ export default function NormativeDocuments({
     role: string;
 }) {
     const supabase = role ? signedInSupabase : publicSupabase;
+    const visibility = useDocumentFolderVisibility("normative", role);
+    const visibleCategories = visibleDocumentFolders("normative", role, visibility.hidden);
+    const folderVisible = (name: string) => visibleCategories.some(folder => folder.name === name);
     const [documents, setDocuments] = useState<NormativeDocument[]>([]);
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
@@ -85,8 +87,17 @@ export default function NormativeDocuments({
         };
     }, [saving]);
 
+    useEffect(() => {
+        if (visibility.hidden === null) return;
+        const folders = visibleDocumentFolders("normative", role, visibility.hidden);
+        if (activeFolder && !folders.some(f => f.name === activeFolder)) {
+            setActiveFolder(null); setModalOpen(false); setSearch("");
+        }
+        if (modalOpen && !folders.some(f => f.name === category)) setModalOpen(false);
+    }, [visibility.hidden, role, activeFolder, category, modalOpen]);
     const filteredDocuments = documents.filter(
         (document) =>
+            folderVisible(document.category) &&
             document.category === activeFolder &&
             document.title
                 .toLowerCase()
@@ -94,6 +105,7 @@ export default function NormativeDocuments({
     );
 
     function openFolder(category: string) {
+        if (!folderVisible(category)) return;
         setActiveFolder(category);
         setSearch("");
         setSuccess("");
@@ -110,7 +122,7 @@ export default function NormativeDocuments({
 
         setEditingDocument(null);
         setTitle("");
-        setCategory(activeFolder || "Уставы");
+        setCategory(activeFolder || visibleCategories[0]?.name || "");
         setDocumentUrl("");
         setDescription("");
         setFormError("");
@@ -166,7 +178,7 @@ export default function NormativeDocuments({
             return;
         }
 
-        if (!categories.includes(category)) {
+        if (!folderVisible(category)) {
             setFormError("Выберите корректную категорию.");
             return;
         }
@@ -324,36 +336,9 @@ export default function NormativeDocuments({
                 </div>
             )}
 
-            {!activeFolder ? (
-                <div className="normative-folders">
-
-                    {categories.map((category) => (
-                        <button
-                            key={category}
-                            className="normative-folder"
-                            onClick={() => openFolder(category)}
-                        >
-                            <svg
-                                className="normative-folder-icon"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            >
-                                <path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                            </svg>
-
-                            <span>{category}</span>
-
-                            <span className="normative-arrow">
-                                ›
-                            </span>
-                        </button>
-                    ))}
-
-                </div>
+            <FolderVisibilityStatus visibility={visibility} />
+            {(!activeFolder || !folderVisible(activeFolder)) ? (
+                <DocumentFolderList section="normative" role={role} visibility={visibility} onOpen={openFolder} disabled={saving}/>
             ) : (
                 <div className="normative-folder-content">
 
@@ -519,7 +504,7 @@ export default function NormativeDocuments({
                 </div>
             )}
 
-            {modalOpen && canManage && (
+            {modalOpen && canManage && folderVisible(category) && (
                 <div
                     className="normative-modal-overlay"
                     onClick={closeModal}
@@ -581,7 +566,7 @@ export default function NormativeDocuments({
                                     }
                                     disabled={saving}
                                 >
-                                    {categories.map((item) => (
+                                    {visibleCategories.map(({ name: item }) => (
                                         <option
                                             key={item}
                                             value={item}
